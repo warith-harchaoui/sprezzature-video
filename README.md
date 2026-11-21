@@ -7,6 +7,8 @@ kinds, how many tests, how many packages. It burns them into pixels, where
 nothing ever reads them again. Prose in a README gets re-read. A number in a
 keyframe does not.
 
+Drop a [⭐️](https://github.com/warith-harchaoui/sprezzature-video) on GitHub if my help deserves it.
+
 So this package is not a renderer. Its centre is a checker that holds a film's
 assertions against the code they describe, in both directions. Rendering stays
 outside the package, because which tool grabs the frames is the least

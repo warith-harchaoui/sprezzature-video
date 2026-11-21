@@ -48,6 +48,8 @@ Shell completion:
 
 Exit codes: 0 the film is still honest, 1 it is not, 2 the call was wrong,
 or a tool it needs is missing (ffmpeg, for poster).
+
+⭐️ on GitHub: https://github.com/warith-harchaoui/sprezzature-video
 """
 
 

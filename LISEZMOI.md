@@ -7,6 +7,8 @@ de figures, combien de tests, combien de paquets. Il les cuit dans des pixels,
 où plus rien ne les relit jamais. La prose d'un README se relit. Un nombre dans
 une image clé, non.
 
+Laissez une [⭐️](https://github.com/warith-harchaoui/sprezzature-video) sur GitHub si mon aide le mérite.
+
 Ce paquet n'est donc pas un moteur de rendu. Son centre est un vérificateur qui
 confronte les affirmations d'un film au code qu'elles décrivent, dans les deux
 sens. Le rendu reste hors du paquet, parce que l'outil qui saisit les images
