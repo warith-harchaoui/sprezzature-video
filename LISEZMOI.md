@@ -62,10 +62,10 @@ Les mêmes fonctions derrière cinq portes.
 
 | Commande | Ce qu'elle fait | Sortie 1 quand |
 |---|---|---|
-| `verify SPEC [--root DIR]` | Vérifie chaque revendication déclarée contre le code. | une revendication échoue, ou la spécification n'en déclare aucune |
-| `scan COMPOSITION [--spec SPEC] [--ignore 2026,...]` | Liste les nombres du texte visible d'une composition HTML qu'aucune revendication n'explique. | un nombre reste inexpliqué |
+| `verify SPEC [--root DIR]` | Vérifie chaque revendication déclarée contre le code. | une revendication échoue |
+| `scan COMPOSITION [--spec SPEC] [--ignore 2026,3.5]` | Liste les nombres du texte visible d'une composition HTML qu'aucune revendication n'explique. `--ignore` prend des nombres entiers (toutes leurs graphies) et des formes écrites comme `3.5` ou `-5` ; le point-virgule sépare quand l'une porte une virgule (`2026;3,5`). | un nombre reste inexpliqué |
 | `assets SPEC --tree DIR [--repo DIR] [--restore]` | Audite l'arbre d'actifs. `--restore` recopie d'abord les fichiers suivis absents, et rien d'autre. | un actif manque à l'appel |
-| `captions SPEC --lang LANG [--out FILE] [--translated]` | Écrit le WebVTT depuis la narration de la spécification. `--translated` omet les balises de voix. | la langue n'est pas dans la spécification |
+| `captions SPEC --lang LANG [--out FILE] [--translated]` | Écrit le WebVTT depuis la narration de la spécification. `--translated` omet les balises de voix. | |
 | `poster VIDEO --out FILE --at SECONDES` | Extrait une image en JPEG par ffmpeg. | |
 | `prose FILE [--lang en\|fr] [--strict]` | Confronte chaque ligne d'un fichier texte à la charte d'écriture. | `--strict` et une alerte ferme |
 | `pitch SPEC --duration SECONDES [--voice LANG]` | Vérifie les trois temps problème, solution, ingrédient secret. | une alerte |
@@ -74,9 +74,12 @@ Les mêmes fonctions derrière cinq portes.
 
 La sortie 2 signale un appel faux, quand rien n'a été jugé : un fichier absent,
 une option obligatoire manquante, une spécification qui ne se charge pas, une
-langue demandée à `pitch --voice` ou à `calque` que la spécification n'a pas,
-une ligne de sous-titre sans durée ou dont le fichier audio manque, ou, pour
-`poster`, pas de `ffmpeg` dans le `PATH` ou un fichier que ffmpeg refuse. La complétion
+spécification sans revendication pour `verify` ou sans actif pour `assets`,
+une composition sans texte visible, une valeur de `--ignore` qui n'est pas un
+nombre, une langue demandée à `captions`, à `pitch --voice` ou à `calque` que
+la spécification n'a pas, une ligne de sous-titre sans durée, de durée nulle
+ou négative, ou dont le fichier audio manque, ou, pour `poster`, pas de
+`ffmpeg` dans le `PATH` ou un fichier que ffmpeg refuse. La complétion
 du shell et les codes de sortie sont affichés par `sprezzature-video --help`.
 
 ### HTTP et MCP
@@ -90,9 +93,19 @@ Chaque route déclare un `operation_id`, et ce nom est celui de l'outil MCP.
 | `POST /v1/scan` | `scan_composition` | Les nombres à l'écran qu'aucune revendication n'explique. Pur : tout est dans la requête. |
 | `POST /v1/verify` | `verify_claims` | Les revendications déclarées contre des fichiers sous une racine **sur le serveur**. 400 sur une liste vide. |
 | `POST /v1/captions` | `build_captions` | Du WebVTT depuis des lignes de narration. 400 quand une ligne n'a ni audio ni durée. |
+| `POST /v1/assets` | `audit_assets` | L'audit d'actifs d'une spécification sur le serveur, en lecture seule. |
+| `POST /v1/pitch` | `check_pitch` | Problème, solution, ingrédient secret, à l'écran ou dans la narration `voice`. |
+| `POST /v1/calque` | `check_calque` | Si la coupe `to` se lit comme une traduction de la coupe `from`. |
+| `POST /v1/prose` | `check_prose` | La moitié mécanique de la charte d'écriture, sur un texte envoyé dans la requête. |
 
-L'audit d'actifs, l'affiche, `prose`, `pitch` et `calque` n'ont pas de route.
-On les atteint par la CLI ou la bibliothèque.
+`poster` et `assets --restore` n'ont pas de route : tous deux écrivent des
+fichiers sur le serveur, là où l'appelant ne voit rien. On les lance là où
+vivent les fichiers.
+
+`SPREZZATURE_VIDEO_ROOT`, quand elle est posée, borne chaque chemin côté
+serveur qu'une requête nomme (racine, spécification, arbre, dépôt, fichier de
+narration) ; un chemin hors d'elle rend 403. Le fichier compose la pose sur
+`/work`.
 
 `sprezzature-video-mcp` écoute sur `127.0.0.1:8000` par défaut. `--host` et
 `--port` le changent, comme `SPREZZATURE_VIDEO_HOST` et

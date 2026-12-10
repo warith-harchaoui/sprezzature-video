@@ -60,10 +60,10 @@ The same functions behind five doors.
 
 | Command | What it does | Exit 1 when |
 |---|---|---|
-| `verify SPEC [--root DIR]` | Checks each declared claim against the code. | a claim fails, or the spec declares none |
-| `scan COMPOSITION [--spec SPEC] [--ignore 2026,...]` | Lists numbers in the visible text of an HTML composition that no claim accounts for. | a number is unaccounted for |
+| `verify SPEC [--root DIR]` | Checks each declared claim against the code. | a claim fails |
+| `scan COMPOSITION [--spec SPEC] [--ignore 2026,3.5]` | Lists numbers in the visible text of an HTML composition that no claim accounts for. `--ignore` takes whole numbers (every way of writing them) and written forms such as `3.5` or `-5`; separate with `;` when one holds a comma (`2026;3,5`). | a number is unaccounted for |
 | `assets SPEC --tree DIR [--repo DIR] [--restore]` | Audits the asset tree. `--restore` first copies back absent tracked files, and nothing else. | an asset is not in hand |
-| `captions SPEC --lang LANG [--out FILE] [--translated]` | Writes WebVTT from the spec's narration. `--translated` omits voice tags. | the language is not in the spec |
+| `captions SPEC --lang LANG [--out FILE] [--translated]` | Writes WebVTT from the spec's narration. `--translated` omits voice tags. | |
 | `poster VIDEO --out FILE --at SECONDS` | Extracts one frame as JPEG through ffmpeg. | |
 | `prose FILE [--lang en\|fr] [--strict]` | Checks each line of a text file against the writing charter. | `--strict` and a hard finding |
 | `pitch SPEC --duration SECONDS [--voice LANG]` | Checks the problem, solution and secret sauce beats. | a finding |
@@ -71,10 +71,12 @@ The same functions behind five doors.
 | `skill [--install] [--agent claude\|opencode] [--path]` | Reports whether the skill installed for an agent matches the one this package ships, and with `--install` copies it there. `--path` prints where pip put it. Also installed as `sprezzature-video-skill`. | the build ships no skill |
 
 Exit 2 is a wrong call, when nothing was judged: a missing file, a missing
-required option, a spec that does not load, a language `pitch --voice` or
-`calque` is asked for and the spec lacks, a caption line with no timing or
-whose audio file is absent, or, for `poster`, no `ffmpeg` on `PATH` or a file
-ffmpeg refuses. Shell completion and the exit codes are
+required option, a spec that does not load, a spec with no claims for
+`verify` or no assets for `assets`, a composition with no visible text, an
+`--ignore` value that is not a number, a language `captions`, `pitch --voice`
+or `calque` is asked for and the spec lacks, a caption line with no timing,
+a negative or zero length, or an absent audio file, or, for `poster`, no
+`ffmpeg` on `PATH` or a file ffmpeg refuses. Shell completion and the exit codes are
 printed by `sprezzature-video --help`.
 
 ### HTTP and MCP
@@ -88,9 +90,17 @@ Each route declares an `operation_id`, and that name is the MCP tool name.
 | `POST /v1/scan` | `scan_composition` | Numbers on screen that no claim accounts for. Pure: everything is in the request. |
 | `POST /v1/verify` | `verify_claims` | Declared claims against files under a root **on the server**. 400 on an empty claim list. |
 | `POST /v1/captions` | `build_captions` | WebVTT from narration lines. 400 when a line has neither audio nor duration. |
+| `POST /v1/assets` | `audit_assets` | The asset audit of a spec on the server, read only. |
+| `POST /v1/pitch` | `check_pitch` | Problem, solution and secret sauce, on screen or in the `voice` narration. |
+| `POST /v1/calque` | `check_calque` | Whether the `to` cut reads as a translation of the `from` cut. |
+| `POST /v1/prose` | `check_prose` | The mechanical half of the writing charter, over a text sent in the request. |
 
-The asset audit, the poster, `prose`, `pitch` and `calque` have no route. They
-are reached through the CLI or the library.
+`poster` and `assets --restore` have no route, because both write files on the
+server where the caller sees nothing. Run them where the files live.
+
+`SPREZZATURE_VIDEO_ROOT`, when set, fences every server-side path a request
+names (root, spec, tree, repository, narration file): one outside it answers
+403. The compose file sets it to `/work`.
 
 `sprezzature-video-mcp` binds `127.0.0.1:8000` by default. `--host` and
 `--port` override it, as do `SPREZZATURE_VIDEO_HOST` and

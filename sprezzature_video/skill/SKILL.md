@@ -50,10 +50,11 @@ Three triggers, and the second is the one people miss:
 
 ## How to use it
 
-Eight commands that judge a film, plus `skill`, which manages this skill. The
-checks (`verify`, `scan`, `assets`, `pitch`, `calque`, and `prose` under
-`--strict`) exit 1 when the film fails; every command exits 2 on
-a wrong call, and `poster` exits 2 when `ffmpeg` is missing.
+The commands below judge a film, and `skill` manages this skill. The checks
+(`verify`, `scan`, `assets`, `pitch`, `calque`, and `prose` under `--strict`)
+exit 1 when the film fails. Exit 2 means nothing was judged: a wrong call, a
+spec with no claims or no assets, a composition with no visible text, or no
+`ffmpeg` for `poster`.
 
 ```bash
 make-film verify film.yaml --root .                      # declared claims vs the code; exit 1 = lying
@@ -84,18 +85,23 @@ disagree. `sprezzature-video-mcp` serves the routes and `/mcp` together on
 `127.0.0.1:8000`; the Docker image and `docker compose up` run the same thing
 on `0.0.0.0:8000`, with `./work` mounted on `/work` for `/v1/verify`.
 
-The five MCP tools are the routes' `operation_id`s:
+Each MCP tool is a route's `operation_id`:
 
 | MCP tool | Route | What it answers |
 |---|---|---|
 | `verify_claims` | `POST /v1/verify` | Declared claims against files under a root on the server. |
 | `scan_composition` | `POST /v1/scan` | Numbers on screen that no claim accounts for. |
 | `build_captions` | `POST /v1/captions` | WebVTT from narration lines. |
+| `audit_assets` | `POST /v1/assets` | Can this film be rendered again from a clone? Read only. |
+| `check_pitch` | `POST /v1/pitch` | Problem, solution, secret sauce, on screen or in a voice. |
+| `check_calque` | `POST /v1/calque` | Does the second language read as a translation? |
+| `check_prose` | `POST /v1/prose` | The mechanical half of the writing charter. |
 | `list_methods` | `GET /v1/methods` | The five ways a claim's truth is read from the code. |
 | `health` | `GET /health` | Liveness probe. |
 
-The asset audit, the poster, `pitch`, `calque` and `prose` are command line and
-library only.
+`poster` and `assets --restore` write files, so they stay on the command line
+and in the library. Set `SPREZZATURE_VIDEO_ROOT` on a server that listens
+beyond `127.0.0.1`: every path a request names then has to lie under it.
 
 ## What it does not do
 

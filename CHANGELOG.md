@@ -6,7 +6,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+Audit of 2026-12-10, every case found by feeding the brick hostile input. Each fix has a test named after its defect class, sabotaged once to prove it fails.
+
+- **Numbers on screen.** "Since 2026 167 charts" read as 2026167; "1.5", "3,5 %" and "v0.5.1" parsed as 15, 35 and 51, so a claim of 15 accounted for a decimal; a minus sign was dropped, so a claim of 12 accounted for "-12". A space-grouped number now starts with one to three digits, a comma or period groups thousands only before groups of three, and a leading minus belongs to the number.
+- **Claims verified that should not be.** An empty `literal` selector matched every file; `value: yes` equalled a count of 1; the length of a string passed for a count under `json_key_len`. The loader refuses unknown methods, empty selectors and values of the wrong type by name, and `verify` compares types as well as values.
+- **Paths.** A claim source that is absolute or climbs out of the root with `..` is refused, and a source over 32 MiB is not read. `assets --restore` never writes outside the tree and the repository, checked for every entry before the first copy; an absolute `rel` or `source` is refused, and a `tracked` asset with no `source` defaults to the same path in the repository.
+- **Captions.** A zero or negative length, a negative start, NaN and infinity used to write a cue (zero-length, or a 500 on the route); they are refused, as is a line starting before the previous one. Cue text is one line, and `-->` is drawn as →.
+- **Exit codes.** `verify` with no claims and `captions` for an absent language exited 1, the code for a lying film; `assets` with no assets and `scan` on a composition with no visible text exited 0. All four exit 2. `--ignore` dropped what it could not read; it now reads written forms (`3.5`, `-5`, `2026;3,5`) and refuses the rest. `pitch --duration` and `poster --at` refuse non-positive and negative values; an ffmpeg output path starting with `-` is no longer read as an option.
+- **pitch.** An index past the last scene read as an empty scene at 0.0 s, and -1 as the last scene; the loader refuses both.
+
 ### Added
+
+- **Routes and MCP tools for the rest of the film.** `POST /v1/assets` (`audit_assets`, read only), `/v1/pitch` (`check_pitch`), `/v1/calque` (`check_calque`) and `/v1/prose` (`check_prose`) call the same functions as the command line (`pitch.from_film`, `charter.measure_text`). `poster` and `assets --restore` stay off HTTP because both write on the server; a test requires every command to have a route or a written reason.
+- **`SPREZZATURE_VIDEO_ROOT`** fences every server-side path a request names; outside it the answer is 403. The compose file sets it to `/work`. `/v1/scan` bounds the HTML it accepts and takes written exemptions such as `"3.5"`.
 
 - Every command line ends its `--help` on one line, after a blank one: `⭐️ on GitHub: https://github.com/warith-harchaoui/sprezzature-video`. A test checks it for each console script. README.md and LISEZMOI.md carry one invitation to star the repository, right after the paragraph that says what the tool does.
 

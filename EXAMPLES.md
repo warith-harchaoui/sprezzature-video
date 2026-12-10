@@ -53,10 +53,10 @@ ok   matches
 Exit code 1. The message names both numbers **and** the deciding file, because
 whoever reads it has to find the frame to re-cut and the authority to trust.
 
-A spec with no claims at all exits 1 too. "0/0 claims hold" reads exactly like
-a film that checks out, and that is the failure this package exists to prevent.
-A spec that does not load (broken YAML, a `sole` asset with no `why`) exits 2:
-nothing was checked, so nothing can be said about the film.
+A spec with no claims at all exits 2, like a spec that does not load (broken
+YAML, a `sole` asset with no `why`, a count written as `"167"`): nothing was
+checked, so nothing can be said about the film. "0/0 claims hold" with exit 0
+would read exactly like a film that checks out.
 
 ## Scan for numbers nothing accounts for
 
@@ -171,8 +171,8 @@ curl -s -X POST localhost:8000/v1/scan \
   -d '{"html": "<p>167 kinds, 960 tests</p>", "claims": []}'
 ```
 
-`/v1/scan` and `/v1/captions` are pure. `/v1/verify` reads files under a root
-**on the server**, because a claim is only meaningful against the repository it
+`/v1/scan`, `/v1/captions` and `/v1/prose` are pure. `/v1/verify`,
+`/v1/assets`, `/v1/pitch` and `/v1/calque` read files **on the server**, because a claim is only meaningful against the repository it
 describes. `GET /v1/methods` lists the five claim methods and `GET /health`
 answers a liveness probe. Interactive documentation is at `/docs`.
 
