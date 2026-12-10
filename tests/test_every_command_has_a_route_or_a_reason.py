@@ -143,3 +143,23 @@ def test_the_scan_route_takes_written_exemptions(client) -> None:  # type: ignor
     body = {"html": "<p>3.5 s in 2026</p>", "ignore": ["3.5", 2026]}
     assert client.post("/v1/scan", json=body).json()["ok"] is True
     assert client.post("/v1/scan", json={"html": "<script>1</script>"}).status_code == 400
+
+
+def test_a_confined_server_reads_nothing_outside_its_root(  # type: ignore[no-untyped-def]
+    client, spec: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the fence set, a root, a spec or an audio file outside it is a 403."""
+    elsewhere = tmp_path_factory.mktemp("elsewhere")
+    monkeypatch.setenv("SPREZZATURE_VIDEO_ROOT", str(spec.parent))
+    claim = {"text": "2", "value": 2, "source": {"path": "film.yaml", "method": "line_count"}}
+    assert (
+        client.post("/v1/verify", json={"claims": [claim], "root": str(elsewhere)}).status_code
+        == 403
+    )
+    assert (
+        client.post("/v1/verify", json={"claims": [claim], "root": str(spec.parent)}).status_code
+        == 200
+    )
+    assert client.post("/v1/calque", json={"spec": str(elsewhere / "x.yaml")}).status_code == 403
+    line = {"start": 0, "text": "hi", "audio": str(elsewhere / "a.wav")}
+    assert client.post("/v1/captions", json={"lines": [line]}).status_code == 403

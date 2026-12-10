@@ -30,6 +30,11 @@ services:
       # to be visible from inside.
       - ./work:/work
     working_dir: /work
+    environment:
+      # Every path a request names must lie under the mount: the port is
+      # published, so without this fence a caller could point /v1/verify at
+      # any file the container can read.
+      SPREZZATURE_VIDEO_ROOT: /work
     # Spelled out although it is the image's CMD: the one process that serves
     # /v1/... and /mcp together. `uvicorn sprezzature_video.api:app` would
     # serve the routes and answer 404 on /mcp.

@@ -195,6 +195,32 @@ class CaptionsIn(BaseModel):
     )
 
 
+#: When set, every server-side path a request names (a root, a spec, a tree,
+#: a repository, a narration file) has to lie under this directory. The
+#: compose file sets it to the mounted ``/work``. Unset, the server reads what
+#: its user can read, which is right for a server on 127.0.0.1 and wrong for
+#: one on 0.0.0.0.
+CONFINE_ENV = "SPREZZATURE_VIDEO_ROOT"
+
+
+def _confined(path: str) -> str:
+    """
+    *path*, refused with 403 when it lies outside :data:`CONFINE_ENV`.
+
+    Raises
+    ------
+    HTTPException
+        403 when the variable is set and *path*, resolved, is not under it.
+    """
+    import os
+    from pathlib import Path
+
+    fence = os.environ.get(CONFINE_ENV)
+    if fence and not Path(path).resolve().is_relative_to(Path(fence).resolve()):
+        raise HTTPException(status_code=403, detail=f"{path} is outside {CONFINE_ENV}={fence}")
+    return path
+
+
 def _declared(claims: list[ClaimIn]) -> list[claims_mod.Claim]:
     """
     Build library claims from the request body.
@@ -291,7 +317,7 @@ def verify_claims(body: VerifyIn) -> dict[str, Any]:
     if not body.claims:
         raise HTTPException(status_code=400, detail="no claims supplied — nothing would be checked")
     declared = _declared(body.claims)
-    verdicts = claims_mod.verify_all(declared, body.root)
+    verdicts = claims_mod.verify_all(declared, _confined(body.root))
     return {
         "verdicts": [
             {"text": v.claim.text, "ok": v.ok, "actual": v.actual, "detail": v.detail}
@@ -325,7 +351,7 @@ def build_captions(body: CaptionsIn) -> dict[str, str]:
         captions_mod.Spoken(
             start=line.start,
             text=line.text,
-            audio=Path(line.audio) if line.audio else None,
+            audio=Path(_confined(line.audio)) if line.audio else None,
             duration=line.duration,
         )
         for line in body.lines
@@ -343,7 +369,7 @@ def _load(path: str) -> Any:
     from sprezzature_video import spec as spec_mod
 
     try:
-        return spec_mod.load(path)
+        return spec_mod.load(_confined(path))
     except FileNotFoundError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except (ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
@@ -375,7 +401,7 @@ def audit_assets(body: AssetsIn) -> dict[str, Any]:
     film = _load(body.spec)
     if not film.ledger.assets:
         raise HTTPException(status_code=400, detail="no assets declared — nothing was audited")
-    verdicts = film.ledger.audit(body.tree, body.repo)
+    verdicts = film.ledger.audit(_confined(body.tree), _confined(body.repo))
     return {
         "verdicts": [
             {"rel": v.asset.rel, "state": v.state.value, "ok": v.ok, "detail": v.detail}
