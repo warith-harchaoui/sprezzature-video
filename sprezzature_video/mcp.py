@@ -74,7 +74,10 @@ else:
         description=(
             "sprezzature video MCP tools: verify a film's declared claims against "
             "the code it describes, find numbers on screen that no claim accounts "
-            "for, and build WebVTT captions from a narration script."
+            "for, build WebVTT captions from a narration script, audit whether a "
+            "film can be rendered again, check its problem-solution-secret-sauce "
+            "pitch, flag a second language that reads as a translation, and hold "
+            "its text against the writing charter."
         ),
         include_tags=["meta", "actions"],
     )

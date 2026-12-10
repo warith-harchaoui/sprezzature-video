@@ -19,6 +19,15 @@ What ships here
 - ``POST /v1/captions``: given narration lines, return a WebVTT document.
 - ``POST /v1/verify``: given declared claims and a server-side root, check
   each one against the code.
+- ``POST /v1/assets``: audit the asset tree of a server-side spec, read only.
+- ``POST /v1/pitch``: problem, solution, secret sauce, on screen or in a voice.
+- ``POST /v1/calque``: whether a second-language cut reads as a translation.
+- ``POST /v1/prose``: the mechanical half of the writing charter, on a text.
+
+Two operations stay off HTTP, each for a reason. ``poster`` returns a JPEG
+written by ffmpeg on the server, and ``assets --restore`` copies files on the
+server: both write where the caller cannot see, which is a job for the
+command line run where the files live.
 
 What this can and cannot tell you
 ---------------------------------
@@ -59,7 +68,7 @@ Author
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 try:
     from fastapi import FastAPI, HTTPException
@@ -91,6 +100,49 @@ app = FastAPI(
 )
 
 
+#: Largest text a request may carry, in characters. A composition is a page,
+#: not a corpus; without a bound one request held the server's memory.
+MAX_TEXT = 5_000_000
+
+
+class SpecIn(BaseModel):
+    """A film spec on the server, for the operations that read a whole film."""
+
+    spec: str = Field(..., description="Path ON THE SERVER to the film's YAML spec.")
+
+
+class AssetsIn(SpecIn):
+    """The spec, the tree it renders from and the repository its sources live in."""
+
+    tree: str = Field(..., description="The asset tree, on the server.")
+    repo: str = Field(".", description="Root that tracked sources are relative to, on the server.")
+
+
+class PitchIn(SpecIn):
+    """The spec, the film's length, and optionally the language to listen to."""
+
+    duration: float = Field(..., gt=0, description="The film's length in seconds.")
+    voice: str = Field(
+        "", description="Read the narration of this language instead of the text on screen."
+    )
+
+
+class CalqueIn(SpecIn):
+    """The spec and the two languages to compare."""
+
+    first: str = Field("en", alias="from", description="The language that was written first.")
+    second: str = Field("fr", alias="to", description="The language to judge against it.")
+
+
+class ProseIn(BaseModel):
+    """A text to hold against the writing charter, one line per line."""
+
+    text: str = Field(
+        ..., max_length=MAX_TEXT, description="The text, lines separated by newlines."
+    )
+    lang: Literal["en", "fr"] = Field("en", description="Which charter to apply.")
+
+
 class ClaimIn(BaseModel):
     """One declared claim, in the shape the YAML spec uses."""
 
@@ -105,11 +157,15 @@ class ClaimIn(BaseModel):
 class ScanIn(BaseModel):
     """A composition's markup and the claims that should account for its numbers."""
 
-    html: str = Field(..., description="The composition's HTML.")
+    html: str = Field(..., max_length=MAX_TEXT, description="The composition's HTML.")
     claims: list[ClaimIn] = Field(default_factory=list, description="The declared claims.")
-    ignore: list[int] = Field(
+    ignore: list[int | str] = Field(
         default_factory=list,
-        description="Values legitimately on screen without being claims (a year, a version).",
+        description=(
+            "Values legitimately on screen without being claims (a year, a version). "
+            "A whole number exempts every way of writing it; a string such as "
+            '"3.5" exempts that written form.'
+        ),
     )
 
 
@@ -206,6 +262,8 @@ def scan_composition(body: ScanIn) -> dict[str, Any]:
     are excluded, because a keyframe percentage is not a claim about a project.
     """
     declared = _declared(body.claims)
+    if not claims_mod.visible_text(body.html):
+        raise HTTPException(status_code=400, detail="no visible text — nothing was scanned")
     found = claims_mod.undeclared_numbers(body.html, declared, ignore=frozenset(body.ignore))
     return {
         "undeclared": [{"written": u.written, "context": u.context} for u in found],
@@ -276,6 +334,146 @@ def build_captions(body: CaptionsIn) -> dict[str, str]:
         return {"vtt": captions_mod.write(lines, translated=body.translated)}
     except (ValueError, FileNotFoundError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _load(path: str) -> Any:
+    """Load a server-side spec, or answer 400 naming what is wrong with it."""
+    import yaml
+
+    from sprezzature_video import spec as spec_mod
+
+    try:
+        return spec_mod.load(path)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
+        raise HTTPException(
+            status_code=400, detail=f"{path}: not a usable film spec: {exc}"
+        ) from exc
+
+
+@app.post(
+    "/v1/assets",
+    tags=["actions"],
+    operation_id="audit_assets",
+    summary="Say whether a film can be rendered again from a clone",
+)
+def audit_assets(body: AssetsIn) -> dict[str, Any]:
+    """
+    Audit a film's asset tree on this server: tracked, derived or sole.
+
+    Read only. ``--restore`` writes files and stays on the command line.
+
+    Raises
+    ------
+    HTTPException
+        400 when the spec does not load or declares no assets: "0/0 in hand"
+        would read as a film that can be rebuilt.
+    """
+    from sprezzature_video import assets as assets_mod
+
+    film = _load(body.spec)
+    if not film.ledger.assets:
+        raise HTTPException(status_code=400, detail="no assets declared — nothing was audited")
+    verdicts = film.ledger.audit(body.tree, body.repo)
+    return {
+        "verdicts": [
+            {"rel": v.asset.rel, "state": v.state.value, "ok": v.ok, "detail": v.detail}
+            for v in verdicts
+        ],
+        "report": assets_mod.report(verdicts),
+        "held": sum(1 for v in verdicts if v.ok),
+        "total": len(verdicts),
+        "ok": all(v.ok for v in verdicts),
+    }
+
+
+@app.post(
+    "/v1/pitch",
+    tags=["actions"],
+    operation_id="check_pitch",
+    summary="Check a film states its problem, solution and secret sauce in order",
+)
+def check_pitch(body: PitchIn) -> dict[str, Any]:
+    """
+    Guy KAWASAKI's order, on screen or, with ``voice``, in that narration.
+
+    Raises
+    ------
+    HTTPException
+        400 when the spec does not load or has no narration in ``voice``.
+    """
+    from sprezzature_video import pitch as pitch_mod
+
+    film = _load(body.spec)
+    try:
+        report = pitch_mod.from_film(film, body.duration, voice=body.voice)
+    except KeyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc.args[0])) from exc
+    return {
+        "film": report.film,
+        "findings": list(report.findings),
+        "beats": {
+            name: {"start": beat.start, "text": beat.text, "source": beat.source}
+            for name, beat in report.beats.items()
+        },
+        "ok": report.ok,
+    }
+
+
+@app.post(
+    "/v1/calque",
+    tags=["actions"],
+    operation_id="check_calque",
+    summary="Flag a second-language cut that reads as a translation of the first",
+)
+def check_calque(body: CalqueIn) -> dict[str, Any]:
+    """
+    A suspicion, never a verdict: the positions where both cuts line up.
+
+    Raises
+    ------
+    HTTPException
+        400 when the spec does not load or lacks either language.
+    """
+    from sprezzature_video import calque as calque_mod
+
+    film = _load(body.spec)
+    try:
+        report = calque_mod.compare_spec(film, languages=(body.first, body.second))
+    except KeyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc.args[0])) from exc
+    return {
+        "score": report.score,
+        "threshold": calque_mod.CALQUE_SCORE,
+        "suspected": report.suspected,
+        "report": report.report(),
+    }
+
+
+@app.post(
+    "/v1/prose",
+    tags=["actions"],
+    operation_id="check_prose",
+    summary="Hold a film's text against the writing charter",
+)
+def check_prose(body: ProseIn) -> dict[str, Any]:
+    """
+    The mechanical half of the charter: one finding list over every line.
+
+    Pure: the text arrives in the request. Modals and reflex antitheses are
+    counted, never failed on, exactly as ``prose`` prints them.
+    """
+    from sprezzature_video import charter
+
+    result = charter.measure_text(body.text, body.lang)
+    return {
+        "findings": [str(f) for f in result["findings"]],
+        "antithesis": result["antithesis"],
+        "modals": result["modals"],
+        "lines": result["lines"],
+        "ok": not result["findings"],
+    }
 
 
 @app.get("/docs-redirect", include_in_schema=False)

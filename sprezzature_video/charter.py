@@ -192,3 +192,16 @@ def measure(lines: list[tuple[str, str]], lang: str = "en") -> dict:
         "modals": modals,
         "lines": len(lines),
     }
+
+
+def measure_text(text: str, lang: str = "en") -> dict:
+    """
+    :func:`measure` over a whole text, one labelled entry per non-blank line.
+
+    The reading the ``prose`` command and the ``/v1/prose`` route share, so a
+    line number in one is the line number in the other.
+    """
+    lines = [
+        (f"line {n}", line.strip()) for n, line in enumerate(text.splitlines(), 1) if line.strip()
+    ]
+    return measure(lines, lang)

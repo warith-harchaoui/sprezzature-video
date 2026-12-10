@@ -229,12 +229,7 @@ def prose(text_file: str, lang: str, strict: bool) -> None:
     """
     from sprezzature_video import charter
 
-    lines = [
-        (f"line {n}", line.strip())
-        for n, line in enumerate(Path(text_file).read_text(encoding="utf-8").splitlines(), 1)
-        if line.strip()
-    ]
-    result = charter.measure(lines, lang)
+    result = charter.measure_text(Path(text_file).read_text(encoding="utf-8"), lang)
     for finding in result["findings"]:
         click.echo(str(finding))
     click.echo(f"\n{len(result['findings'])} hard finding(s) over {result['lines']} line(s)")
