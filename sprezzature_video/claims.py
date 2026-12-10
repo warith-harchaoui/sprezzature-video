@@ -40,7 +40,7 @@ import re
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 #: How a claim's true value is read out of the code. Each one is deliberately
 #: dull: a claim must be checkable by a reader holding the repository, not by
@@ -76,7 +76,21 @@ _NON_VISIBLE_TAGS = frozenset({"style", "script", "template", "head", "title"})
 #: "10, 20, 30" was one number and "Since 2026, 167 charts" came back as the
 #: single value 2026167. Neither ``--ignore 2026`` nor a claim of 167 could
 #: account for that, so the report was wrong in a way its reader could not fix.
-_NUMBER = re.compile("\\d+(?:[,._]\\d+|[ \u00a0\u202f]\\d{3}(?!\\d))*")
+#:
+#: A space-grouped number starts with one to three digits, never more. Until
+#: 0.5.2 the head was any run of digits, so "Since 2026 167 charts" was still
+#: read as the single value 2026167: a year cannot head a thousands group,
+#: and nobody types "2026 167" for two million.
+#:
+#: A leading minus is part of the number when nothing word-like touches it
+#: on the left: "-12 points" and the same with U+2212 are minus twelve, the dash in
+#: "2020-2026" is a range. Without the sign, a claim of 12 accounted for a
+#: drop of twelve on screen.
+_NUMBER = re.compile(
+    "(?:(?<![\\w.,])[-\u2212])?"
+    "(?:\\d{1,3}(?:[ \u00a0\u202f]\\d{3}(?!\\d))+(?:[,.]\\d+)?"
+    "|\\d+(?:[,._]\\d+)*)"
+)
 
 
 def _collapsed(text: str) -> str:
@@ -237,18 +251,85 @@ def numbers_in(text: str) -> list[str]:
 
 
 def _as_int(written: str) -> int | None:
-    """Parse a written number, tolerating the separators a designer may use."""
-    # Non-breaking space is the French thousands separator and appears in the
-    # suite's own French compositions; a plain comma or period may be either a
-    # separator or a decimal point, and for a count the distinction does not
-    # matter because a count is never fractional.
-    cleaned = written
-    for sep in (" ", "\u00a0", "\u202f", ",", "_", "."):
-        cleaned = cleaned.replace(sep, "")
+    """
+    The whole number *written* stands for, or ``None`` when it is not one.
+
+    Spaces of every width group thousands and never mean anything else. A comma
+    or a period groups thousands only when every group after it has exactly
+    three digits and one mark is used throughout: "1,000", "1.000" and
+    "1,000,000" are counts, "1.5", "3,5" and "0.5.1" are not.
+
+    Until 0.5.2 every mark was simply deleted, so "1.5" on screen parsed as 15,
+    "3,5 %" as 35 and the version "0.5.1" as 51, and a claim of 15 or 35
+    accounted for a decimal it had nothing to do with. A count is never
+    fractional, so a written fraction answers to no count; it is accounted
+    for only by appearing, as written, in a claim's text or in ``ignore``.
+    """
+    body = written
+    sign = 1
+    if body[:1] in ("-", "\u2212"):
+        sign, body = -1, body[1:]
+    for space in (" ", "\u00a0", "\u202f"):
+        body = body.replace(space, "")
+    body = body.replace("_", "")
+    marks = {ch for ch in body if ch in ",."}
+    if len(marks) > 1:
+        return None
+    if marks:
+        head, *groups = body.split(marks.pop())
+        if not head or len(head) > 3 or any(len(g) != 3 for g in groups):
+            return None
+        body = head + "".join(groups)
     try:
-        return int(cleaned)
+        return sign * int(body)
     except ValueError:
         return None
+
+
+#: The methods :func:`read_actual` knows, the vocabulary a spec is checked
+#: against when it loads.
+METHODS: tuple[str, ...] = get_args(Method)
+
+#: The methods that read nothing without a selector.
+_NEEDS_SELECTOR = frozenset({"json_key_len", "regex_count", "literal"})
+
+#: Largest claim source read, in bytes. A claim's source is a catalogue, a
+#: dispatch table or a reference page, never a dataset; the cap stops a claim
+#: pointed at a disk image, or a request to the HTTP surface, from reading
+#: gigabytes into memory.
+MAX_SOURCE_BYTES = 32 * 1024 * 1024
+
+
+def _inside(root: Path | str, rel: str) -> Path:
+    """
+    *rel* resolved under *root*, refused when it names a place outside it.
+
+    A claim's path is relative to the root by contract, and the HTTP surface
+    takes both from a request. Until 0.5.2 ``Path(root) / "/etc/passwd"`` was
+    ``/etc/passwd``, and ``literal`` claims made the route an oracle for any
+    file the server could read. A sibling repository is reached by making the
+    root the folder that holds the clones, which is how the suite's own films
+    are checked.
+
+    Raises
+    ------
+    ValueError
+        If *rel* is absolute or climbs out of *root* with ``..``.
+    """
+    rel_path = Path(rel)
+    if rel_path.is_absolute() or rel_path.drive or ".." in rel_path.parts:
+        raise ValueError(f"{rel!r} leaves the root; a claim source is a path inside it")
+    return Path(root) / rel_path
+
+
+def _read(target: Path) -> str:
+    """The text of a claim source, refused past :data:`MAX_SOURCE_BYTES`."""
+    size = target.stat().st_size
+    if size > MAX_SOURCE_BYTES:
+        raise ValueError(
+            f"{target} is {size} bytes, over the {MAX_SOURCE_BYTES}-byte cap for a claim source"
+        )
+    return target.read_text(encoding="utf-8")
 
 
 def read_actual(source: ClaimSource, root: Path | str) -> int | str:
@@ -276,21 +357,39 @@ def read_actual(source: ClaimSource, root: Path | str) -> int | str:
     ValueError
         If the method cannot be applied to the file's contents.
     """
-    target = Path(root) / source.path
+    target = _inside(root, source.path)
     if not target.exists():
         raise FileNotFoundError(f"claim source is missing: {target}")
+    if source.method not in METHODS:
+        raise ValueError(f"unknown method: {source.method!r}")
+    if source.method in _NEEDS_SELECTOR and not source.selector:
+        # ``"" in body`` is true of every file, so an empty ``literal`` selector
+        # verified any claim against anything. The same emptiness gives
+        # ``regex_count`` one match per position and ``json_key_len`` a key
+        # nobody wrote. Refused for all three, before the file is read.
+        raise ValueError(f"{source.path}: {source.method} needs a selector, and it is empty")
+    text = _read(target)
 
     if source.method == "json_len":
-        parsed = json.loads(target.read_text(encoding="utf-8"))
+        parsed = json.loads(text)
         if not isinstance(parsed, list):
             raise ValueError(f"{source.path}: json_len needs a top-level array")
         return len(parsed)
 
     if source.method == "json_key_len":
-        parsed = json.loads(target.read_text(encoding="utf-8"))
+        parsed = json.loads(text)
         if not isinstance(parsed, dict) or source.selector not in parsed:
             raise ValueError(f"{source.path}: no key {source.selector!r}")
-        return len(parsed[source.selector])
+        value = parsed[source.selector]
+        # A list or a mapping has a length that counts something. A string's
+        # length is its characters, so ``{"kinds": "abcd"}`` verified a claim
+        # of 4 kinds until 0.5.2.
+        if not isinstance(value, (list, dict)):
+            raise ValueError(
+                f"{source.path}: {source.selector!r} holds a {type(value).__name__}, "
+                "not a list or a mapping, so it has no count"
+            )
+        return len(value)
 
     if source.method == "regex_count":
         # ``re.MULTILINE``, and it is the whole point of this branch.
@@ -306,7 +405,7 @@ def read_actual(source: ClaimSource, root: Path | str) -> int | str:
         # reader goes and re-cuts a frame that was right. The suite worked
         # around it once by writing a literal newline into the YAML instead of
         # an anchor, which is a workaround living in every caller.
-        matches = re.findall(source.selector, target.read_text(encoding="utf-8"), re.M)
+        matches = re.findall(source.selector, text, re.M)
         if not matches:
             # Zero is not a count here. A claim exists because a film asserts
             # a quantity, and no film asserts that a thing occurs no times --
@@ -320,12 +419,11 @@ def read_actual(source: ClaimSource, root: Path | str) -> int | str:
         return len(matches)
 
     if source.method == "line_count":
-        lines = target.read_text(encoding="utf-8").splitlines()
+        lines = text.splitlines()
         return sum(1 for line in lines if line.strip())
 
     if source.method == "literal":
-        body = target.read_text(encoding="utf-8")
-        if source.selector not in body:
+        if source.selector not in text:
             raise ValueError(f"{source.path}: does not contain {source.selector!r}")
         return source.selector
 
@@ -363,7 +461,10 @@ def verify(claim: Claim, root: Path | str) -> Verdict:
         # of the verdict this function promises.
         return Verdict(claim, None, False, f"could not verify: {exc}")
 
-    if actual == claim.value:
+    # Same type as well as same value. ``True == 1`` and ``1.0 == 1`` in
+    # Python, so a YAML ``value: yes`` verified any count of one, and a claim
+    # nobody could have meant passed as one that holds.
+    if type(actual) is type(claim.value) and actual == claim.value:
         return Verdict(claim, actual, True, "matches")
 
     return Verdict(
@@ -391,7 +492,7 @@ def undeclared_numbers(
     html: str,
     claims: list[Claim],
     *,
-    ignore: frozenset[int] = frozenset(),
+    ignore: frozenset[int | str] = frozenset(),
 ) -> list[UndeclaredNumber]:
     """
     Find numbers on screen that no claim accounts for.
@@ -407,10 +508,12 @@ def undeclared_numbers(
     claims : list[Claim]
         The declared claims. A number is accounted for when it equals a claim's
         value or appears inside a claim's text.
-    ignore : frozenset[int]
+    ignore : frozenset of int or str
         Values that are legitimately on screen without being claims about the
         project — a year in a wordmark, a version number. Passed explicitly so
-        each exemption is written down somewhere a reviewer sees it.
+        each exemption is written down somewhere a reviewer sees it. A whole
+        number exempts every way of writing it; a string exempts that written
+        form, which is the only way to name a fraction such as ``"3.5"``.
 
     Returns
     -------
@@ -438,6 +541,8 @@ def undeclared_numbers(
             cursor = at + len(written)
         parsed = _as_int(written)
         if parsed is not None and (parsed in declared_values or parsed in ignore):
+            continue
+        if written in ignore:
             continue
         if written in declared_written:
             continue
@@ -486,14 +591,41 @@ def as_claim(raw: dict[str, Any]) -> Claim:
     KeyError
         If a required key is absent — a half-written claim must not load as a
         claim that happens to pass.
+    ValueError
+        If the method is unknown, a selector the method needs is empty, or
+        the value's type does not fit the method: a whole number for a count,
+        the quoted text for ``literal``.
     """
     src = raw["source"]
+    text, value = raw["text"], raw["value"]
+    path, method = src["path"], src["method"]
+    selector = src.get("selector", "")
+    if selector is None:
+        selector = ""
+    where = f"claim {text!r}"
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError(f"{where}: text must be the words on screen")
+    if not isinstance(path, str) or not path:
+        raise ValueError(f"{where}: source.path must be a path")
+    if method not in METHODS:
+        raise ValueError(
+            f"{where}: unknown method {method!r}; expected one of {', '.join(METHODS)}"
+        )
+    if not isinstance(selector, str):
+        raise ValueError(f"{where}: selector must be text, got {type(selector).__name__}")
+    # The value's type follows from the method, and is checked here rather
+    # than discovered at verify time. A count written as ``"167"`` failed
+    # every check with a message reading as drift; ``yes`` loaded as ``True``
+    # and equalled 1.
+    if method == "literal":
+        if not isinstance(value, str) or not value:
+            raise ValueError(f"{where}: a literal claim's value is the quoted text")
+    elif isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{where}: a {method} claim's value is a whole number, got {value!r}")
+    if method in _NEEDS_SELECTOR and not selector:
+        raise ValueError(f"{where}: {method} needs a selector")
     return Claim(
-        text=raw["text"],
-        value=raw["value"],
-        source=ClaimSource(
-            path=src["path"],
-            method=src["method"],
-            selector=src.get("selector", ""),
-        ),
+        text=text,
+        value=value,
+        source=ClaimSource(path=path, method=method, selector=selector),
     )

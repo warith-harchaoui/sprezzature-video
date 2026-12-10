@@ -146,14 +146,20 @@ def _declared(claims: list[ClaimIn]) -> list[claims_mod.Claim]:
     Raises
     ------
     HTTPException
-        400 when a ``source`` lacks ``path`` or ``method``. ``source`` is typed
-        as a plain mapping, so validation lets that through and it used to
-        surface as a 500, which says the server broke when the caller did.
+        400 when a ``source`` lacks ``path`` or ``method``, or when the claim
+        does not load (unknown method, empty selector, a value whose type does
+        not fit the method). ``source`` is typed as a plain mapping, so
+        validation lets that through and it used to surface as a 500, which
+        says the server broke when the caller did.
     """
     try:
         return [claims_mod.as_claim(c.model_dump()) for c in claims]
     except KeyError as exc:
         raise HTTPException(status_code=400, detail=f"a claim source lacks {exc}") from exc
+    except ValueError as exc:
+        # An unknown method, an empty selector, a count written as text: the
+        # loader refuses them by name since 0.5.2, and the caller wrote them.
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get(
