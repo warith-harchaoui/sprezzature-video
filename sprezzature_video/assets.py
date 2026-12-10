@@ -63,6 +63,19 @@ class State(Enum):
     NO_SOURCE = "no-source"
 
 
+def _relative(field_name: str, value: str) -> None:
+    """Raise ValueError unless *value* is a non-empty relative path."""
+    path = Path(value)
+    if not value or path.is_absolute() or path.drive:
+        raise ValueError(f"{field_name} {value!r} must be a relative path")
+
+
+def _within(path: Path, *roots: Path) -> bool:
+    """True when *path*, resolved, lies under one of *roots*, resolved."""
+    resolved = path.resolve()
+    return any(resolved.is_relative_to(root.resolve()) for root in roots)
+
+
 @dataclass(frozen=True)
 class Asset:
     """
@@ -91,6 +104,28 @@ class Asset:
     source: str = ""
     recipe: str = ""
     why: str = ""
+
+    def __post_init__(self) -> None:
+        """
+        Refuse an absolute path, and give a TRACKED entry its default source.
+
+        Both paths are relative by contract: ``Path(tree) / "/etc/hosts"`` is
+        ``/etc/hosts``, so an absolute ``rel`` or ``source`` silently ignored
+        the root it was given. ``..`` stays allowed, because real specs keep
+        their tree inside the repository and reach a logo one level up; what
+        :meth:`AssetLedger.restore` may write is bounded there instead.
+
+        A TRACKED entry with no ``source`` compared the tree's file with the
+        repository directory itself, and a spec in the wild carries a comment
+        blaming the tool for the false "diverged" it got. The source now
+        defaults to the same path under the repository, which is where that
+        spec's file was all along.
+        """
+        _relative("rel", self.rel)
+        if self.source:
+            _relative("source", self.source)
+        elif self.provenance is Provenance.TRACKED:
+            object.__setattr__(self, "source", self.rel)
 
 
 @dataclass(frozen=True)
@@ -219,6 +254,9 @@ class AssetLedger:
 
         Raises
         ------
+        ValueError
+            If an entry's ``rel`` would put the copy outside both *tree* and
+            *repo*. Checked before anything is written.
         OSError
             If a copy does not match its source afterwards. Proved, not
             assumed: a silently bad copy is the failure this class exists to
@@ -227,13 +265,24 @@ class AssetLedger:
         import os_helper as oh
 
         tree, repo = Path(tree), Path(repo)
+        todo = [
+            verdict.asset
+            for verdict in self.audit(tree, repo)
+            if verdict.state is State.RESTORABLE and verdict.asset.provenance is Provenance.TRACKED
+        ]
+        # The one write this module makes, bounded to the two roots it was
+        # given, and checked for every entry before the first copy. ``..`` in
+        # ``rel`` is allowed for reading (a tree inside the repository reaching
+        # its logo), never for writing past the repository.
+        for asset in todo:
+            dest = tree / asset.rel
+            if not _within(dest, tree, repo):
+                raise ValueError(
+                    f"{asset.rel}: restoring would write {dest.resolve()}, outside "
+                    "both the tree and the repository"
+                )
         done: list[str] = []
-        for verdict in self.audit(tree, repo):
-            if verdict.state is not State.RESTORABLE:
-                continue
-            asset = verdict.asset
-            if asset.provenance is not Provenance.TRACKED:
-                continue
+        for asset in todo:
             dest, src = tree / asset.rel, repo / asset.source
             oh.make_directory(str(dest.parent))
             oh.copyfile(str(src), str(dest))

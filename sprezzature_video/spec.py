@@ -182,6 +182,16 @@ def load(path: Path | str) -> FilmSpec:
         if isinstance(indices, int):
             indices = [indices]
         pitch[str(beat)] = [int(i) for i in indices]
+        # An index names a scene of this spec or nothing. Until 0.5.2 one past
+        # the end read as an empty scene at 0.0 s, and -1 as the last scene,
+        # so a typo in the pitch block was judged as a film with a silent beat
+        # at the start, or with its call to action as its problem.
+        stray = [i for i in pitch[str(beat)] if not 0 <= i < len(scenes)]
+        if stray:
+            raise ValueError(
+                f"{target}: pitch {beat!r} points at scene(s) {stray}, and the spec "
+                f"has {len(scenes)} scene(s), numbered from 0"
+            )
 
     return FilmSpec(
         name=doc.get("name") or target.stem,
