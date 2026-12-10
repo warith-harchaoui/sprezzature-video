@@ -43,6 +43,7 @@ Author
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -235,6 +236,18 @@ def split_to_fit(text: str) -> list[str]:
     return split_to_fit(head) + split_to_fit(tail)
 
 
+def _one_line(text: str) -> str:
+    """
+    *text* as one caption-safe line.
+
+    A narration written as a YAML block keeps its newlines, and a blank line
+    inside a cue ends the cue in WebVTT: the rest of the sentence was read as
+    a malformed cue and dropped by the player. ``-->`` is the timing arrow,
+    forbidden in cue text, and is drawn as the arrow a viewer would read.
+    """
+    return " ".join(text.replace("-->", "\u2192").split())
+
+
 def to_cues(lines: list[Spoken]) -> list[tuple[float, float, str]]:
     """
     Turn narration lines into timed cues, splitting the long ones.
@@ -255,9 +268,12 @@ def to_cues(lines: list[Spoken]) -> list[tuple[float, float, str]]:
     Raises
     ------
     ValueError
-        If a line has neither an audio file nor an explicit duration.
+        If a line has neither an audio file nor an explicit duration, if its
+        start is negative, not a number, or earlier than the line before it,
+        or if its length is not a positive number of seconds.
     """
     out: list[tuple[float, float, str]] = []
+    previous = -math.inf
     for line in lines:
         if line.audio is not None:
             length = measure(line.audio)
@@ -266,7 +282,30 @@ def to_cues(lines: list[Spoken]) -> list[tuple[float, float, str]]:
         else:
             raise ValueError(f"line at {line.start}s has no audio and no duration: {line.text!r}")
 
-        pieces = split_to_fit(line.text)
+        # Until 0.5.2 none of this was checked, and every case came out as a
+        # cue rather than a refusal: a negative or zero duration wrote
+        # ``00:00:00.000 --> 00:00:00.000``, the zero-length cue no player
+        # paints and the docstring above says is refused; a negative start
+        # printed as zero; NaN escaped as a bare ValueError from the
+        # timestamp writer, and infinity as an OverflowError the HTTP route
+        # turned into a 500. A start before the previous line's start is a
+        # typo (1.2 for 12.0) more often than an intent, and WebVTT requires
+        # cues in start order.
+        if not math.isfinite(line.start) or line.start < 0:
+            raise ValueError(f"line {line.text!r} starts at {line.start}s; a start is >= 0")
+        if not math.isfinite(length) or length <= 0:
+            raise ValueError(
+                f"line at {line.start}s lasts {length}s; a cue needs a positive length: "
+                f"{line.text!r}"
+            )
+        if line.start < previous:
+            raise ValueError(
+                f"line at {line.start}s comes after a line starting at {previous}s; "
+                "narration lines are listed in film order"
+            )
+        previous = line.start
+
+        pieces = split_to_fit(_one_line(line.text))
         if len(pieces) == 1:
             out.append((line.start, line.start + length, pieces[0]))
             continue
