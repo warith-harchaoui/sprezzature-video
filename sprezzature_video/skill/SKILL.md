@@ -100,8 +100,9 @@ Each MCP tool is a route's `operation_id`:
 | `health` | `GET /health` | Liveness probe. |
 
 `poster` and `assets --restore` write files, so they stay on the command line
-and in the library. Set `SPREZZATURE_VIDEO_ROOT` on a server that listens
-beyond `127.0.0.1`: every path a request names then has to lie under it.
+and in the library. A server that listens beyond the loopback refuses to
+start without `SPREZZATURE_VIDEO_ROOT`; every path a request names then has
+to lie under it.
 
 ## What it does not do
 

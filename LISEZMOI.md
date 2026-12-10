@@ -104,8 +104,9 @@ vivent les fichiers.
 
 `SPREZZATURE_VIDEO_ROOT`, quand elle est posée, borne chaque chemin côté
 serveur qu'une requête nomme (racine, spécification, arbre, dépôt, fichier de
-narration) ; un chemin hors d'elle rend 403. Le fichier compose la pose sur
-`/work`.
+narration) ; un chemin hors d'elle rend 403. Le fichier compose et l'image la
+posent sur `/work`. Hors de l'interface locale, le serveur refuse de démarrer
+sans elle.
 
 `sprezzature-video-mcp` écoute sur `127.0.0.1:8000` par défaut. `--host` et
 `--port` le changent, comme `SPREZZATURE_VIDEO_HOST` et

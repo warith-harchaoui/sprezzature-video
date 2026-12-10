@@ -95,6 +95,17 @@ else:
     else:  # pragma: no cover - legacy fastapi-mcp
         mcp.mount()
 
+    def _loopback(host: str) -> bool:
+        """Whether *host* only accepts connections from this machine."""
+        import ipaddress
+
+        if host == "localhost":
+            return True
+        try:
+            return ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            return False
+
     import click
 
     @click.command(
@@ -104,7 +115,8 @@ else:
             "Defaults come from SPREZZATURE_VIDEO_HOST and SPREZZATURE_VIDEO_PORT "
             "when those are set.\n\n"
             "The host defaults to 127.0.0.1: pass --host 0.0.0.0 to accept "
-            "connections from outside this machine."
+            "connections from outside this machine, which also requires "
+            "SPREZZATURE_VIDEO_ROOT, the only directory requests may read."
         ),
     )
     @click.option(
@@ -129,8 +141,18 @@ else:
         Every tool is a route on the same FastAPI app, with the MCP endpoint
         mounted beside them.
         """
+        import os
+
         import uvicorn
 
+        from sprezzature_video.api import CONFINE_ENV
+
+        if not _loopback(host) and not os.environ.get(CONFINE_ENV):
+            raise click.UsageError(
+                f"--host {host} accepts requests from other machines, which "
+                f"could then read any file this user can read: set {CONFINE_ENV} "
+                "to the directory the server may read (the image uses /work)."
+            )
         uvicorn.run(app, host=host, port=port, workers=1)
 
     def main(argv: list[str] | None = None) -> int:

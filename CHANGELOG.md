@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `sprezzature-video-mcp` refuses to bind an interface other than the
+  loopback unless `SPREZZATURE_VIDEO_ROOT` is set: without it, anyone who
+  reaches the port reads any file the server's user can read. The image sets
+  the variable to `/work`. `tests/test_a_public_server_reads_only_its_fence.py`.
+
 ### Fixed
 
 Audit of 2026-12-10, every case found by feeding the brick hostile input. Each fix has a test named after its defect class, sabotaged once to prove it fails.

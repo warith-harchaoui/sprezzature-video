@@ -100,7 +100,8 @@ server where the caller sees nothing. Run them where the files live.
 
 `SPREZZATURE_VIDEO_ROOT`, when set, fences every server-side path a request
 names (root, spec, tree, repository, narration file): one outside it answers
-403. The compose file sets it to `/work`.
+403. The compose file and the image set it to `/work`. On any interface other
+than the loopback, the server refuses to start without it.
 
 `sprezzature-video-mcp` binds `127.0.0.1:8000` by default. `--host` and
 `--port` override it, as do `SPREZZATURE_VIDEO_HOST` and

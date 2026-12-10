@@ -30,4 +30,6 @@ EXPOSE 8000
 # Override with the command line:
 #
 #   docker run --rm -v "$PWD:/work" IMAGE make-film verify /work/film.yaml --root /work
+# Requests may read only /work: the server refuses 0.0.0.0 without a fence.
+ENV SPREZZATURE_VIDEO_ROOT=/work
 CMD ["sprezzature-video-mcp", "--host", "0.0.0.0", "--port", "8000"]
