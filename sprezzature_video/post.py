@@ -32,6 +32,7 @@ Author
 
 from __future__ import annotations
 
+import math
 import shutil
 import subprocess
 from pathlib import Path
@@ -63,6 +64,26 @@ def _ffmpeg() -> str:
     return found
 
 
+def _path_arg(path: Path | str) -> str:
+    """
+    *path* as an ffmpeg argument that cannot be read as an option.
+
+    An output path is positional, so a file named ``-y`` or ``-f`` was read
+    by ffmpeg as a flag. ``./`` in front keeps the same file and ends the
+    ambiguity; absolute paths and ``-`` (a pipe) are left as they are.
+    """
+    text = str(path)
+    return f"./{text}" if text.startswith("-") and text != "-" else text
+
+
+def _seconds(at: float) -> float:
+    """*at* as a frame time, refused when negative or not a finite number."""
+    value = float(at)
+    if not math.isfinite(value) or value < 0:
+        raise ValueError(f"a frame time is a number of seconds >= 0, not {at!r}")
+    return value
+
+
 def poster(video: Path | str, out: Path | str, *, at: float) -> Path:
     """
     Write a single frame of *video* as a JPEG.
@@ -85,6 +106,8 @@ def poster(video: Path | str, out: Path | str, *, at: float) -> Path:
 
     Raises
     ------
+    ValueError
+        If *at* is negative or not a finite number of seconds.
     RuntimeError
         If ffmpeg produced no file.
     """
@@ -98,14 +121,14 @@ def poster(video: Path | str, out: Path | str, *, at: float) -> Path:
         "-v",
         "error",
         "-ss",
-        f"{at}",
+        f"{_seconds(at)}",
         "-i",
         str(video),
         "-frames:v",
         "1",
         "-q:v",
         "2",
-        str(out),
+        _path_arg(out),
     ]
     subprocess.run(cmd, check=True, capture_output=True)
     if not out.exists():
@@ -208,14 +231,16 @@ def normalize_loudness(
         "-i",
         str(video),
         "-af",
-        f"loudnorm=I={target}:TP={peak}:LRA=11",
+        # ``float()`` so the filter string holds numbers and nothing else: a
+        # string passed here was spliced into the filter graph as written.
+        f"loudnorm=I={float(target)}:TP={float(peak)}:LRA=11",
         "-c:v",
         "copy",
         "-c:a",
         "aac",
         "-b:a",
         "192k",
-        str(out),
+        _path_arg(out),
     ]
     subprocess.run(cmd, check=True, capture_output=True)
     if not out.exists():

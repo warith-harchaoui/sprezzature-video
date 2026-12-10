@@ -93,7 +93,10 @@ def verify(spec_path: str, root: str) -> None:
     film = _film(spec_path)
     if not film.claims:
         # Silence here would read exactly like a film that checks out.
-        raise click.ClickException(f"{spec_path}: no claims declared — nothing was checked")
+        # Exit 2, the code for "nothing was judged", since 0.5.2. It was 1,
+        # the code for a film that lies, which a gate cannot tell apart from
+        # a stale number.
+        raise _WrongCall(f"{spec_path}: no claims declared — nothing was checked")
     verdicts = claims_mod.verify_all(film.claims, root)
     for verdict in verdicts:
         click.echo(("ok   " if verdict.ok else "FAIL ") + verdict.detail)
@@ -111,12 +114,26 @@ def verify(spec_path: str, root: str) -> None:
     type=click.Path(exists=True, dir_okay=False),
     help="Film spec whose claims account for numbers on screen. Default: no claims.",
 )
-@click.option("--ignore", default="", help="Comma-separated non-claim values on screen.")
+@click.option(
+    "--ignore",
+    default="",
+    help=(
+        "Non-claim values on screen, comma-separated (2026,3.5), "
+        "or semicolon-separated when one holds a comma (2026;3,5)."
+    ),
+)
 def scan(composition: str, spec_path: str | None, ignore: str) -> None:
     """Find numbers on screen that no claim accounts for."""
     declared = _film(spec_path).claims if spec_path else []
-    skip = frozenset(int(p) for p in (piece.strip() for piece in ignore.split(",")) if p.isdigit())
+    try:
+        skip = claims_mod.parse_ignore(ignore)
+    except ValueError as exc:
+        raise _WrongCall(str(exc)) from None
     html = Path(composition).read_text(encoding="utf-8")
+    if not claims_mod.visible_text(html):
+        # A composition whose words are all injected by script reads as empty
+        # here, and "0 undeclared" would then be a check that never ran.
+        raise _WrongCall(f"{composition}: no visible text — nothing was scanned")
     found = claims_mod.undeclared_numbers(html, declared, ignore=skip)
     for item in found:
         click.echo(f"UNDECLARED {item.written!r} in {item.context!r}")
@@ -133,9 +150,15 @@ def scan(composition: str, spec_path: str | None, ignore: str) -> None:
 def assets(spec_path: str, tree: str, repo: str, restore: bool) -> None:
     """Audit the asset tree a film renders from."""
     film = _film(spec_path)
+    if not film.ledger.assets:
+        # "0/0 assets in hand" and exit 0 read as a film that can be rebuilt.
+        raise _WrongCall(f"{spec_path}: no assets declared — nothing was audited")
     if restore:
-        for line in film.ledger.restore(tree, repo):
-            click.echo(line)
+        try:
+            for line in film.ledger.restore(tree, repo):
+                click.echo(line)
+        except ValueError as exc:
+            raise _WrongCall(str(exc)) from None
     verdicts = film.ledger.audit(tree, repo)
     for line in assets_mod.report(verdicts):
         click.echo(line)
@@ -155,7 +178,7 @@ def captions(spec_path: str, lang: str, out: str | None, translated: bool) -> No
     film = _film(spec_path)
     if lang not in film.narration:
         known = ", ".join(sorted(film.narration)) or "none"
-        raise click.ClickException(f"no narration for {lang!r}; the spec has: {known}")
+        raise _WrongCall(f"no narration for {lang!r}; the spec has: {known}")
     try:
         body = captions_mod.write(film.narration[lang], translated=translated)
     except (ValueError, FileNotFoundError) as exc:
@@ -172,7 +195,7 @@ def captions(spec_path: str, lang: str, out: str | None, translated: bool) -> No
 @main.command()
 @click.argument("video", type=click.Path(exists=True, dir_okay=False))
 @click.option("--out", required=True, type=click.Path(), help="Output .jpg.")
-@click.option("--at", type=float, required=True, help="Frame time in seconds.")
+@click.option("--at", type=click.FloatRange(min=0), required=True, help="Frame time in seconds.")
 def poster(video: str, out: str, at: float) -> None:
     """Extract a frame of a rendered film as JPEG. Needs ffmpeg on PATH."""
     from sprezzature_video import post
@@ -225,7 +248,12 @@ def prose(text_file: str, lang: str, strict: bool) -> None:
 
 @main.command()
 @click.argument("spec_path", type=click.Path(exists=True, dir_okay=False))
-@click.option("--duration", type=float, required=True, help="The film's length in seconds.")
+@click.option(
+    "--duration",
+    type=click.FloatRange(min=0, min_open=True),
+    required=True,
+    help="The film's length in seconds.",
+)
 @click.option(
     "--voice",
     "lang",
@@ -248,21 +276,12 @@ def pitch(spec_path: str, duration: float, lang: str) -> None:
     from sprezzature_video import pitch as pitch_mod
 
     film = _film(spec_path)
-    scenes = getattr(film, "scenes", []) or []
-    if lang:
-        try:
-            report = pitch_mod.from_narration(film, lang, duration)
-        except KeyError as exc:
-            # Same reasoning as `calque`: a cut that is absent was never
-            # judged, so it must not exit with the code for a failed pitch.
-            raise click.UsageError(str(exc.args[0])) from None
-    else:
-        report = pitch_mod.from_spec(
-            film,
-            scene_text=lambda i: scenes[i].get("text", "") if i < len(scenes) else "",
-            scene_start=lambda i: scenes[i].get("start", 0.0) if i < len(scenes) else 0.0,
-            duration=duration,
-        )
+    try:
+        report = pitch_mod.from_film(film, duration, voice=lang)
+    except KeyError as exc:
+        # Same reasoning as `calque`: a cut that is absent was never
+        # judged, so it must not exit with the code for a failed pitch.
+        raise click.UsageError(str(exc.args[0])) from None
     for finding in report.findings:
         click.echo(finding)
     if report.ok:

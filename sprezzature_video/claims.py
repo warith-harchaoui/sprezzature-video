@@ -553,6 +553,37 @@ def undeclared_numbers(
     return found
 
 
+def parse_ignore(spec: str) -> frozenset[int | str]:
+    """
+    Read a list of exemptions as a person types it on a command line.
+
+    Comma-separated, or semicolon-separated as soon as a semicolon appears, so
+    a French decimal such as ``3,5`` can be named. A whole number exempts every
+    way of writing it; anything else that reads as a number is kept in its
+    written form, which is how ``3.5`` is exempted.
+
+    Until 0.5.2 the command line kept only the pieces made of digits and
+    dropped the rest without a word: ``--ignore 3.5`` or ``--ignore -5``
+    exempted nothing, and ``--ignore 2O26`` with a letter O exempted nothing
+    and said so nowhere.
+
+    Raises
+    ------
+    ValueError
+        If a piece is not a number as :func:`numbers_in` reads one.
+    """
+    pieces = [p.strip() for p in spec.split(";" if ";" in spec else ",")]
+    out: set[int | str] = set()
+    for piece in pieces:
+        if not piece:
+            continue
+        if numbers_in(piece) != [piece]:
+            raise ValueError(f"--ignore {piece!r} is not a number as it would appear on screen")
+        parsed = _as_int(piece)
+        out.add(parsed if parsed is not None else piece)
+    return frozenset(out)
+
+
 @dataclass
 class ClaimReport:
     """Both directions of the check, for one film, in one object CI can read."""

@@ -416,3 +416,41 @@ def from_narration(spec: Any, lang: str, duration: float) -> PitchReport:
             + ", ".join(str(number) for number, _line in numbered),
         )
     return check(f"{getattr(spec, 'name', 'film')}.{lang}", beats, duration)
+
+
+def from_film(spec: Any, duration: float, voice: str = "") -> PitchReport:
+    """
+    Check a loaded film's pitch, from the screen or from one language's voice.
+
+    The one call behind the ``pitch`` command, the ``/v1/pitch`` route and the
+    MCP tool of the same name, so the three cannot read a film differently.
+
+    Parameters
+    ----------
+    spec : FilmSpec
+        Carries ``scenes``, ``pitch`` and, for *voice*, ``narration``.
+    duration : float
+        The film's length in seconds. Must be positive.
+    voice : str, optional
+        A language of the narration. Empty reads the words on screen with
+        :func:`from_spec`; a language reads what is said with
+        :func:`from_narration`.
+
+    Raises
+    ------
+    ValueError
+        If *duration* is not a positive number of seconds.
+    KeyError
+        If *voice* names a language the spec has no narration for.
+    """
+    if not duration > 0 or duration == float("inf"):
+        raise ValueError(f"a film lasts a positive number of seconds, not {duration}")
+    if voice:
+        return from_narration(spec, voice, duration)
+    scenes = getattr(spec, "scenes", []) or []
+    return from_spec(
+        spec,
+        scene_text=lambda i: scenes[i].get("text", "") if i < len(scenes) else "",
+        scene_start=lambda i: scenes[i].get("start", 0.0) if i < len(scenes) else 0.0,
+        duration=duration,
+    )

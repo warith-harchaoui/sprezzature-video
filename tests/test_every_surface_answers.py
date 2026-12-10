@@ -126,10 +126,11 @@ def test_verify_refuses_a_spec_with_no_claims(tmp_path: Path) -> None:
     An empty claim list must not pass.
 
     "0/0 claims hold" reads exactly like a film that checks out, which is the
-    failure mode this package exists to prevent.
+    failure mode this package exists to prevent. Exit 2 since 0.5.2, the code
+    for "nothing was judged": 1 told a gate the film was lying.
     """
     (tmp_path / "empty.yaml").write_text("name: empty\nclaims: []\n")
-    assert _run(["verify", str(tmp_path / "empty.yaml"), "--root", str(tmp_path)]) == 1
+    assert _run(["verify", str(tmp_path / "empty.yaml"), "--root", str(tmp_path)]) == 2
 
 
 def test_a_missing_spec_is_a_usage_error_not_a_crash(tmp_path: Path) -> None:
