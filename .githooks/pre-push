@@ -1,24 +1,25 @@
 #!/usr/bin/env bash
-# pre-push — run the same gates CI runs, before the push rather than after.
+# Pre-push gate: the local CI of this repository. GitHub Actions is not used
+# (decided 2026-12-27), so .githooks/local_ci.py replays the `run:` steps of
+# .github/workflows/ci.yml on each pushed commit, in a detached worktree, and
+# the push goes through only when every job is green.
 #
-# Enable once per clone:  git config core.hooksPath .githooks
-#
-# CI is a 3.12 gate plus a 3.10 install floor, and a few minutes; this is one version and a few
-# seconds. It exists to catch the ordinary mistakes -- an unformatted file, a
-# broken import -- without a round trip through GitHub.
+# One-time setup per clone: git config core.hooksPath .githooks
+# Bypass, rare and deliberate only: git push --no-verify
 set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
 
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$here"
+# The first interpreter that has pytest and PyYAML runs the CI: on 2026-12-26
+# `python3` here was a bare Homebrew 3.15 and a push was refused for a fault of
+# the machine, not of the code.
+py=""
+for cand in "${PYTHON:-}" python python3; do
+    [[ -n "$cand" ]] || continue
+    if command -v "$cand" >/dev/null 2>&1 && "$cand" -c "import pytest, yaml" >/dev/null 2>&1; then
+        py="$cand"
+        break
+    fi
+done
+[[ -n "$py" ]] || { echo "[pre-push] no Python with pytest and PyYAML on PATH - push aborted."; exit 1; }
 
-echo "pre-push: ruff"
-ruff check .
-ruff format --check .
-
-echo "pre-push: mypy"
-python -m mypy sprezzature_video
-
-echo "pre-push: pytest"
-python -m pytest -q
-
-echo "pre-push: all gates green"
+exec "$py" .githooks/local_ci.py
