@@ -41,7 +41,7 @@ Une seule installation, toutes les surfaces. FastAPI, uvicorn, le serveur MCP (M
 sont des dépendances de base. Le seul extra est `[dev]`, l'outillage de test
 (pytest, ruff, mypy, httpx et httpx2).
 
-Python 3.10 à 3.13. La commande `poster` et le module `post` demandent aussi le
+Python 3.10 ou plus récent. La commande `poster` et le module `post` demandent aussi le
 binaire `ffmpeg` dans le `PATH`, tout comme `captions` quand une ligne de
 narration désigne un fichier audio plutôt qu'une durée : il le mesure avec
 ffprobe.

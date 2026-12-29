@@ -23,6 +23,11 @@ bumps the version to 0.7.0.
   `captions` or `poster`. Under `--json` the failure also prints
   `{"ok": false, "data": null, "error": {"type", "message"}}`.
 - **Ctrl-C exits 130**; any other exception keeps its traceback.
+- **Dependencies declare floors only.** `requires-python` reads `>=3.10`, without its `<3.14`. `video-helper`, `os-helper`, `audio-helper` and the `mypy` of the `dev` extra lose their upper bound. One ceiling stays, measured on 2026-12-29: `mcp<2.0`. fastapi-mcp 0.4.0 crashes on mcp 2.4.1 (`Server.__init__() takes 2 positional arguments but 3 were given`), while mcp 2.4 pulls cryptography 51, which has no wheel for macOS x86_64. A test fails on any other `<` in a dependency. It replaces `tests/test_the_promise_covers_what_it_inherits.py`, which required the `<3.14` inherited from dependencies in November.
+
+### Changed
+
+- **The JSON envelope comes from os-helper.** `sprezzature_video/_envelope.py`, one of the copies each brick kept, is gone: the command group imports `os_helper.envelope` and prints byte-identical output. os-helper's floor moves from 4.0.0 to 4.4.0, its first release with that module. A fresh interpreter that imports the command line loads neither requests nor yaml, as a test checks.
 
 ## [0.6.0] — 2026-12-10
 

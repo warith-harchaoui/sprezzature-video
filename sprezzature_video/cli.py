@@ -30,8 +30,8 @@ import sys
 from pathlib import Path
 
 import click
+from os_helper import envelope
 
-from sprezzature_video import _envelope
 from sprezzature_video import assets as assets_mod
 from sprezzature_video import captions as captions_mod
 from sprezzature_video import claims as claims_mod
@@ -79,8 +79,8 @@ def _film(spec_path: str) -> spec_mod.FilmSpec:
         raise _WrongCall(f"{spec_path}: not a usable film spec: {exc}") from None
 
 
-class _Group(_envelope.Group):
-    """The command group: one JSON envelope, one error line (see ``_envelope``)."""
+class _Group(envelope.Group):
+    """The command group: one JSON envelope, one error line (see ``os_helper.envelope``)."""
 
     # The checks answer yes (0) or no (1); a check that could not run exits 2,
     # the code _WrongCall already gives "the call was wrong".
@@ -122,7 +122,7 @@ def verify(spec_path: str, root: str, as_json: bool) -> None:
     bad = [v for v in verdicts if not v.ok]
     if as_json:
         # The shape of POST /v1/verify, so the two surfaces read alike.
-        _envelope.emit(
+        envelope.emit(
             {
                 "verdicts": [
                     {"text": v.claim.text, "ok": v.ok, "actual": v.actual, "detail": v.detail}
@@ -173,7 +173,7 @@ def scan(composition: str, spec_path: str | None, ignore: str, as_json: bool) ->
     found = claims_mod.undeclared_numbers(html, declared, ignore=skip)
     if as_json:
         # The shape of POST /v1/scan.
-        _envelope.emit(
+        envelope.emit(
             {
                 "undeclared": [{"written": u.written, "context": u.context} for u in found],
                 "count": len(found),
@@ -211,7 +211,7 @@ def assets(spec_path: str, tree: str, repo: str, restore: bool, as_json: bool) -
     held = sum(1 for v in verdicts if v.ok)
     if as_json:
         # The shape of POST /v1/assets.
-        _envelope.emit(
+        envelope.emit(
             {
                 "verdicts": [
                     {"rel": v.asset.rel, "state": v.state.value, "ok": v.ok, "detail": v.detail}
@@ -296,7 +296,7 @@ def prose(text_file: str, lang: str, strict: bool, as_json: bool) -> None:
     result = charter.measure_text(Path(text_file).read_text(encoding="utf-8"), lang)
     if as_json:
         # The shape of POST /v1/prose.
-        _envelope.emit(
+        envelope.emit(
             {
                 "findings": [str(f) for f in result["findings"]],
                 "antithesis": result["antithesis"],
@@ -356,7 +356,7 @@ def pitch(spec_path: str, duration: float, lang: str, as_json: bool) -> None:
         raise click.UsageError(str(exc.args[0])) from None
     if as_json:
         # The shape of POST /v1/pitch.
-        _envelope.emit(
+        envelope.emit(
             {
                 "film": report.film,
                 "findings": list(report.findings),
@@ -407,7 +407,7 @@ def calque(spec_path: str, first: str, second: str, as_json: bool) -> None:
         raise click.UsageError(str(exc.args[0])) from None
     if as_json:
         # The shape of POST /v1/calque.
-        _envelope.emit(
+        envelope.emit(
             {
                 "score": report.score,
                 "threshold": calque_mod.CALQUE_SCORE,
