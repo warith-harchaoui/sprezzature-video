@@ -79,6 +79,14 @@ a negative or zero length, or an absent audio file, or, for `poster`, no
 `ffmpeg` on `PATH` or a file ffmpeg refuses. Shell completion and the exit codes are
 printed by `sprezzature-video --help`.
 
+The six checks (`verify`, `scan`, `assets`, `prose`, `pitch`, `calque`) take
+`--json`. Standard output then holds one JSON envelope,
+`{"ok": true, "data": <verdict>, "error": null}`, where `data` has the shape
+the matching HTTP route returns. `ok` says the check ran. A film that fails
+its check still prints `"ok": true` with the verdict in `data` and exits 1.
+A check that could not run prints `"ok": false` with its `error`, one
+`Error:` line on stderr, then exits 2.
+
 ### HTTP and MCP
 
 Each route declares an `operation_id`, and that name is the MCP tool name.

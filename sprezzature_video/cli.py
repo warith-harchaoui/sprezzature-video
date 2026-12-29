@@ -31,6 +31,7 @@ from pathlib import Path
 
 import click
 
+from sprezzature_video import _envelope
 from sprezzature_video import assets as assets_mod
 from sprezzature_video import captions as captions_mod
 from sprezzature_video import claims as claims_mod
@@ -47,7 +48,9 @@ Shell completion:
   eval "$(_SPREZZATURE_VIDEO_COMPLETE=zsh_source sprezzature-video)"    # zsh
 
 Exit codes: 0 the film is still honest, 1 it is not, 2 the call was wrong,
-or a tool it needs is missing (ffmpeg, for poster).
+or a tool it needs is missing (ffmpeg, for poster). With --json, the checks
+print one envelope, {"ok": true, "data": ..., "error": null}; ok says the
+check ran; its verdict is in data.
 
 ⭐️ on GitHub: https://github.com/warith-harchaoui/sprezzature-video
 """
@@ -76,7 +79,24 @@ def _film(spec_path: str) -> spec_mod.FilmSpec:
         raise _WrongCall(f"{spec_path}: not a usable film spec: {exc}") from None
 
 
+class _Group(_envelope.Group):
+    """The command group: one JSON envelope, one error line (see ``_envelope``)."""
+
+    # The checks answer yes (0) or no (1); a check that could not run exits 2,
+    # the code _WrongCall already gives "the call was wrong".
+    exit_codes_on_failure = dict.fromkeys(
+        ("verify", "scan", "assets", "prose", "pitch", "calque"), 2
+    )
+
+
+#: The one flag that asks a check for its result as a JSON envelope.
+_json_option = click.option(
+    "--json", "as_json", is_flag=True, help="Print the result as one JSON envelope."
+)
+
+
 @click.group(
+    cls=_Group,
     context_settings={"help_option_names": ["-h", "--help"]},
     epilog=_EPILOG,
 )
@@ -88,7 +108,8 @@ def main() -> None:
 @main.command()
 @click.argument("spec_path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--root", default=".", help="Directory claim sources are relative to.")
-def verify(spec_path: str, root: str) -> None:
+@_json_option
+def verify(spec_path: str, root: str, as_json: bool) -> None:
     """Verify a film's declared claims against the code."""
     film = _film(spec_path)
     if not film.claims:
@@ -98,10 +119,24 @@ def verify(spec_path: str, root: str) -> None:
         # a stale number.
         raise _WrongCall(f"{spec_path}: no claims declared — nothing was checked")
     verdicts = claims_mod.verify_all(film.claims, root)
-    for verdict in verdicts:
-        click.echo(("ok   " if verdict.ok else "FAIL ") + verdict.detail)
     bad = [v for v in verdicts if not v.ok]
-    click.echo(f"\n{len(verdicts) - len(bad)}/{len(verdicts)} claims hold")
+    if as_json:
+        # The shape of POST /v1/verify, so the two surfaces read alike.
+        _envelope.emit(
+            {
+                "verdicts": [
+                    {"text": v.claim.text, "ok": v.ok, "actual": v.actual, "detail": v.detail}
+                    for v in verdicts
+                ],
+                "held": len(verdicts) - len(bad),
+                "total": len(verdicts),
+                "ok": not bad,
+            }
+        )
+    else:
+        for verdict in verdicts:
+            click.echo(("ok   " if verdict.ok else "FAIL ") + verdict.detail)
+        click.echo(f"\n{len(verdicts) - len(bad)}/{len(verdicts)} claims hold")
     if bad:
         sys.exit(1)
 
@@ -122,7 +157,8 @@ def verify(spec_path: str, root: str) -> None:
         "or semicolon-separated when one holds a comma (2026;3,5)."
     ),
 )
-def scan(composition: str, spec_path: str | None, ignore: str) -> None:
+@_json_option
+def scan(composition: str, spec_path: str | None, ignore: str, as_json: bool) -> None:
     """Find numbers on screen that no claim accounts for."""
     declared = _film(spec_path).claims if spec_path else []
     try:
@@ -135,9 +171,19 @@ def scan(composition: str, spec_path: str | None, ignore: str) -> None:
         # here, and "0 undeclared" would then be a check that never ran.
         raise _WrongCall(f"{composition}: no visible text — nothing was scanned")
     found = claims_mod.undeclared_numbers(html, declared, ignore=skip)
-    for item in found:
-        click.echo(f"UNDECLARED {item.written!r} in {item.context!r}")
-    click.echo(f"\n{len(found)} undeclared number(s) on screen")
+    if as_json:
+        # The shape of POST /v1/scan.
+        _envelope.emit(
+            {
+                "undeclared": [{"written": u.written, "context": u.context} for u in found],
+                "count": len(found),
+                "ok": not found,
+            }
+        )
+    else:
+        for item in found:
+            click.echo(f"UNDECLARED {item.written!r} in {item.context!r}")
+        click.echo(f"\n{len(found)} undeclared number(s) on screen")
     if found:
         sys.exit(1)
 
@@ -147,7 +193,8 @@ def scan(composition: str, spec_path: str | None, ignore: str) -> None:
 @click.option("--tree", required=True, type=click.Path(), help="The asset tree.")
 @click.option("--repo", default=".", help="Root that tracked sources are relative to.")
 @click.option("--restore", is_flag=True, help="Copy back absent tracked assets only.")
-def assets(spec_path: str, tree: str, repo: str, restore: bool) -> None:
+@_json_option
+def assets(spec_path: str, tree: str, repo: str, restore: bool, as_json: bool) -> None:
     """Audit the asset tree a film renders from."""
     film = _film(spec_path)
     if not film.ledger.assets:
@@ -156,14 +203,30 @@ def assets(spec_path: str, tree: str, repo: str, restore: bool) -> None:
     if restore:
         try:
             for line in film.ledger.restore(tree, repo):
-                click.echo(line)
+                # What was copied back is a note when stdout is one envelope.
+                click.echo(line, err=as_json)
         except ValueError as exc:
             raise _WrongCall(str(exc)) from None
     verdicts = film.ledger.audit(tree, repo)
-    for line in assets_mod.report(verdicts):
-        click.echo(line)
     held = sum(1 for v in verdicts if v.ok)
-    click.echo(f"\n{held}/{len(verdicts)} assets in hand")
+    if as_json:
+        # The shape of POST /v1/assets.
+        _envelope.emit(
+            {
+                "verdicts": [
+                    {"rel": v.asset.rel, "state": v.state.value, "ok": v.ok, "detail": v.detail}
+                    for v in verdicts
+                ],
+                "report": assets_mod.report(verdicts),
+                "held": held,
+                "total": len(verdicts),
+                "ok": held == len(verdicts),
+            }
+        )
+    else:
+        for line in assets_mod.report(verdicts):
+            click.echo(line)
+        click.echo(f"\n{held}/{len(verdicts)} assets in hand")
     if held != len(verdicts):
         sys.exit(1)
 
@@ -220,7 +283,8 @@ def poster(video: str, out: str, at: float) -> None:
     "--lang", default="en", type=click.Choice(["en", "fr"]), help="Which charter to apply."
 )
 @click.option("--strict", is_flag=True, help="Exit 1 on any hard finding, for a pre-commit hook.")
-def prose(text_file: str, lang: str, strict: bool) -> None:
+@_json_option
+def prose(text_file: str, lang: str, strict: bool, as_json: bool) -> None:
     """Check writing against the charter: one line per line of text.
 
     The mechanical half only. Whether a sentence earns its place stays a
@@ -230,13 +294,25 @@ def prose(text_file: str, lang: str, strict: bool) -> None:
     from sprezzature_video import charter
 
     result = charter.measure_text(Path(text_file).read_text(encoding="utf-8"), lang)
-    for finding in result["findings"]:
-        click.echo(str(finding))
-    click.echo(f"\n{len(result['findings'])} hard finding(s) over {result['lines']} line(s)")
-    click.echo(
-        f"{result['antithesis']} reflex antithesis, {result['modals']} modal(s): "
-        f"places to read, not verdicts"
-    )
+    if as_json:
+        # The shape of POST /v1/prose.
+        _envelope.emit(
+            {
+                "findings": [str(f) for f in result["findings"]],
+                "antithesis": result["antithesis"],
+                "modals": result["modals"],
+                "lines": result["lines"],
+                "ok": not result["findings"],
+            }
+        )
+    else:
+        for finding in result["findings"]:
+            click.echo(str(finding))
+        click.echo(f"\n{len(result['findings'])} hard finding(s) over {result['lines']} line(s)")
+        click.echo(
+            f"{result['antithesis']} reflex antithesis, {result['modals']} modal(s): "
+            f"places to read, not verdicts"
+        )
     if strict and result["findings"]:
         raise SystemExit(1)
 
@@ -255,7 +331,8 @@ def prose(text_file: str, lang: str, strict: bool) -> None:
     default="",
     help="Read the narration of this language instead of the text on screen.",
 )
-def pitch(spec_path: str, duration: float, lang: str) -> None:
+@_json_option
+def pitch(spec_path: str, duration: float, lang: str, as_json: bool) -> None:
     """Check a film explains itself: problem, then solution, then secret sauce.
 
     Guy KAWASAKI's order. The third beat is the one people get wrong: the
@@ -277,6 +354,20 @@ def pitch(spec_path: str, duration: float, lang: str) -> None:
         # Same reasoning as `calque`: a cut that is absent was never
         # judged, so it must not exit with the code for a failed pitch.
         raise click.UsageError(str(exc.args[0])) from None
+    if as_json:
+        # The shape of POST /v1/pitch.
+        _envelope.emit(
+            {
+                "film": report.film,
+                "findings": list(report.findings),
+                "beats": {
+                    name: {"start": beat.start, "text": beat.text, "source": beat.source}
+                    for name, beat in report.beats.items()
+                },
+                "ok": report.ok,
+            }
+        )
+        raise SystemExit(0 if report.ok else 1)
     for finding in report.findings:
         click.echo(finding)
     if report.ok:
@@ -289,7 +380,8 @@ def pitch(spec_path: str, duration: float, lang: str) -> None:
 @click.argument("spec_path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--from", "first", default="en", help="The language that was written first.")
 @click.option("--to", "second", default="fr", help="The language to judge against it.")
-def calque(spec_path: str, first: str, second: str) -> None:
+@_json_option
+def calque(spec_path: str, first: str, second: str, as_json: bool) -> None:
     """Report a second-language cut that reads as a translation of the first.
 
     A film shot in two languages is two films, and the failure is quiet: every
@@ -313,6 +405,17 @@ def calque(spec_path: str, first: str, second: str) -> None:
         # A missing cut is a usage error (2), not a suspicion (1): the
         # traceback used to exit 1, which a gate reads as "translated".
         raise click.UsageError(str(exc.args[0])) from None
+    if as_json:
+        # The shape of POST /v1/calque.
+        _envelope.emit(
+            {
+                "score": report.score,
+                "threshold": calque_mod.CALQUE_SCORE,
+                "suspected": report.suspected,
+                "report": report.report(),
+            }
+        )
+        raise SystemExit(1 if report.suspected else 0)
     for line in report.report():
         click.echo(line)
     if not report.suspected:

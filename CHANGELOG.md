@@ -4,6 +4,26 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] — unreleased
+
+### Changed (breaking)
+
+The command line follows the suite's CLI contract (lot 7, 2026-12-28), which
+bumps the version to 0.7.0.
+
+- **`--json` on the six checks.** `verify`, `scan`, `assets`, `prose`,
+  `pitch` and `calque` print one envelope, `{"ok": true, "data": <verdict>,
+  "error": null}`, whose `data` has the shape of the matching HTTP route.
+  `ok` says the check ran; a failed film keeps `"ok": true` and exits 1.
+  `assets --restore --json` sends the restored lines to stderr.
+- **A check that could not run** exits 2, as before. A failure from outside
+  the code (`OSError`, `ValueError`, `ImportError`, `RuntimeError`) used to
+  end in a traceback with exit 1, the code for a film that lies. It now
+  prints one `Error: <type>: <message>` line and exits 2 on a check, 1 on
+  `captions` or `poster`. Under `--json` the failure also prints
+  `{"ok": false, "data": null, "error": {"type", "message"}}`.
+- **Ctrl-C exits 130**; any other exception keeps its traceback.
+
 ## [0.6.0] — 2026-12-10
 
 ### Changed

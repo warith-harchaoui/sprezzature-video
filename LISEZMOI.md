@@ -82,6 +82,15 @@ ou négative, ou dont le fichier audio manque, ou, pour `poster`, pas de
 `ffmpeg` dans le `PATH` ou un fichier que ffmpeg refuse. La complétion
 du shell et les codes de sortie sont affichés par `sprezzature-video --help`.
 
+Les six contrôles (`verify`, `scan`, `assets`, `prose`, `pitch`, `calque`)
+prennent `--json`. La sortie standard porte alors une seule enveloppe JSON,
+`{"ok": true, "data": <verdict>, "error": null}`, dont le champ `data` a la
+forme que rend la route HTTP correspondante. `ok` dit que le contrôle a
+tourné. Un film qui échoue à son contrôle imprime quand même `"ok": true`,
+avec le verdict dans `data`, puis sort en 1. Un contrôle qui n'a pas pu
+tourner imprime `"ok": false` avec son `error`, une ligne `Error:` sur la
+sortie d'erreur, puis sort en 2.
+
 ### HTTP et MCP
 
 Chaque route déclare un `operation_id`, et ce nom est celui de l'outil MCP.
