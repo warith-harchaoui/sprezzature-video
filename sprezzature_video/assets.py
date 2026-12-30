@@ -61,6 +61,9 @@ class State(Enum):
     DIVERGED = "diverged"
     RESTORABLE = "restorable"
     NO_SOURCE = "no-source"
+    #: The path names a directory: no film renders from a folder, and hashing
+    #: one raised ``IsADirectoryError`` and took the whole audit down.
+    NOT_A_FILE = "not-a-file"
 
 
 def _relative(field_name: str, value: str) -> None:
@@ -192,6 +195,20 @@ class AssetLedger:
         for asset in self.assets:
             here = tree / asset.rel
 
+            # A typo, or a whole ``fonts/`` declared as one asset. Checked first
+            # because a digest of a folder raised and stopped every verdict.
+            named = [here]
+            if asset.provenance is Provenance.TRACKED:
+                named.append(repo / asset.source)
+            folder = next((path for path in named if path.is_dir()), None)
+            if folder is not None:
+                out.append(
+                    AssetVerdict(
+                        asset, State.NOT_A_FILE, f"{folder} is a directory; an asset is one file"
+                    )
+                )
+                continue
+
             if asset.provenance is Provenance.TRACKED:
                 src = repo / asset.source
                 if not src.exists():
@@ -306,7 +323,7 @@ def report(verdicts: list[AssetVerdict]) -> list[str]:
     list[str]
         Report lines. Empty when everything is :attr:`State.OK`.
     """
-    order = [State.MISSING, State.DIVERGED, State.NO_SOURCE, State.RESTORABLE]
+    order = [State.MISSING, State.DIVERGED, State.NOT_A_FILE, State.NO_SOURCE, State.RESTORABLE]
     lines: list[str] = []
     for state in order:
         group = [v for v in verdicts if v.state is state]

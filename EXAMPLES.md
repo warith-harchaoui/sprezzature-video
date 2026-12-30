@@ -99,8 +99,8 @@ diverged (1):
 11/13 assets in hand
 ```
 
-The groups come in the order a fix wants: `missing`, `diverged`, `no-source`,
-`restorable`. Assets in hand are not listed. Exit code 1 whenever one asset is
+The groups come in the order a fix wants: `missing`, `diverged`, `not-a-file`,
+`no-source`, `restorable`. Assets in hand are not listed. Exit code 1 whenever one asset is
 not in hand.
 
 Three classes, and the distinction is the point. A file one `cp` away is not
