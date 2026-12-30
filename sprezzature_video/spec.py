@@ -111,11 +111,23 @@ def _spoken_from(raw: dict[str, Any], *, base: Path) -> Spoken:
 
     ``audio`` is resolved against *base* so a spec can name its narration files
     relative to itself rather than to whatever directory the command ran in.
+
+    Raises
+    ------
+    ValueError
+        If ``text`` is not a string: YAML reads ``text: 42`` as a number and an
+        empty ``text:`` as ``None``, and either loaded as the line's words.
     """
+    text = raw["text"]
+    if not isinstance(text, str):
+        raise ValueError(
+            f"a narrated line's text is words, got {type(text).__name__} {text!r}; "
+            "quote it in the YAML"
+        )
     audio = raw.get("audio")
     return Spoken(
         start=float(raw["start"]),
-        text=raw["text"],
+        text=text,
         audio=(base / audio) if audio else None,
         duration=float(raw["duration"]) if raw.get("duration") is not None else None,
     )
