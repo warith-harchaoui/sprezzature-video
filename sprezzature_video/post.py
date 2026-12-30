@@ -38,6 +38,7 @@ import math
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Any
 
 #: EBU R 128 integrated loudness target, in LUFS. -16 rather than broadcast's
 #: -23 because these are watched on phones and in browser tabs, where -23 is
@@ -64,6 +65,34 @@ def _ffmpeg() -> str:
     if found is None:
         raise FileNotFoundError("ffmpeg is not on PATH; it is required for post-processing")
     return found
+
+
+#: Characters of a failed tool's stderr kept in the error: the end is where
+#: ffmpeg names the fault, and a failed render can print megabytes before it.
+STDERR_TAIL = 1000
+
+
+def _run(cmd: list[str], *, text: bool = False) -> subprocess.CompletedProcess[Any]:
+    """
+    Run *cmd*, raising a ``RuntimeError`` that carries the tail of its stderr.
+
+    ``check=True`` with ``capture_output=True`` kept ffmpeg's explanation in
+    the ``CalledProcessError`` and out of its message, so "returned non-zero
+    exit status 1" was all a reader saw.
+
+    Raises
+    ------
+    RuntimeError
+        If *cmd* exits non-zero; the message ends with what it wrote on stderr.
+    """
+    try:
+        return subprocess.run(cmd, check=True, capture_output=True, text=text)
+    except subprocess.CalledProcessError as exc:
+        said = exc.stderr or ""
+        if isinstance(said, bytes):
+            said = said.decode("utf-8", errors="replace")
+        tail = said.strip()[-STDERR_TAIL:] or "nothing on stderr"
+        raise RuntimeError(f"{Path(cmd[0]).name} exited {exc.returncode}: {tail}") from exc
 
 
 def _path_arg(path: Path | str) -> str:
@@ -111,7 +140,8 @@ def poster(video: Path | str, out: Path | str, *, at: float) -> Path:
     ValueError
         If *at* is negative or not a finite number of seconds.
     RuntimeError
-        If ffmpeg produced no file.
+        If ffmpeg refused (the message ends with what it said) or produced
+        no file.
     """
     out = Path(out)
     # -ss before -i seeks by keyframe and is fast; the frame may land slightly
@@ -132,7 +162,7 @@ def poster(video: Path | str, out: Path | str, *, at: float) -> Path:
         "2",
         _path_arg(out),
     ]
-    subprocess.run(cmd, check=True, capture_output=True)
+    _run(cmd)
     if not out.exists():
         raise RuntimeError(f"ffmpeg wrote no poster for {video}")
     return out
@@ -211,7 +241,7 @@ def _add_silence(clip: Path, out: Path, *, like: Path, seconds: float) -> Path:
     found = shutil.which("ffprobe")
     if found is None:
         raise FileNotFoundError("ffprobe is not on PATH; it is required for post-processing")
-    shown = subprocess.run(
+    shown = _run(
         [
             found,
             "-v",
@@ -224,8 +254,6 @@ def _add_silence(clip: Path, out: Path, *, like: Path, seconds: float) -> Path:
             "json",
             str(like),
         ],
-        check=True,
-        capture_output=True,
         text=True,
     ).stdout
     audio = json.loads(shown)["streams"][0]
@@ -253,7 +281,7 @@ def _add_silence(clip: Path, out: Path, *, like: Path, seconds: float) -> Path:
         f"{seconds}",
         _path_arg(out),
     ]
-    subprocess.run(cmd, check=True, capture_output=True)
+    _run(cmd)
     return out
 
 
@@ -282,6 +310,12 @@ def normalize_loudness(
     -------
     Path
         The written film.
+
+    Raises
+    ------
+    RuntimeError
+        If ffmpeg refused (the message ends with what it said) or produced
+        no file.
 
     Notes
     -----
@@ -314,7 +348,7 @@ def normalize_loudness(
         "192k",
         _path_arg(out),
     ]
-    subprocess.run(cmd, check=True, capture_output=True)
+    _run(cmd)
     if not out.exists():
         raise RuntimeError(f"ffmpeg wrote no output for {video}")
     return out
