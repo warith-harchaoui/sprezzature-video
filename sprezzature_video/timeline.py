@@ -56,6 +56,7 @@ Author
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 #: Silence left between the end of one line and the start of the next when the
@@ -233,7 +234,8 @@ def lay_out(
     ------
     ValueError
         If the lists disagree in length, if a requested start or a measured
-        length is negative, or if the requested starts run backwards. All three
+        length is negative or not finite (so are the film's length and the
+        gap), or if the requested starts run backwards. All three
         are a caller bug rather than a tight script, and a layout computed from
         any of them would be quietly wrong rather than loudly absent.
 
@@ -260,7 +262,17 @@ def lay_out(
         )
     if texts is not None and len(texts) != len(requested):
         raise ValueError(f"{len(texts)} text(s) against {len(requested)} line(s)")
+    # ``nan`` fails every comparison below, so it passed them and laid out a
+    # script that "fits"; ``inf`` passed them too.
+    for name, value in (("the film's length", duration), ("the gap", gap)):
+        if not math.isfinite(value):
+            raise ValueError(f"{name} is {value}, not a finite number of seconds")
     for n, (want, length) in enumerate(zip(requested, spoken, strict=True), 1):
+        if not (math.isfinite(want) and math.isfinite(length)):
+            raise ValueError(
+                f"line {n} asks to start at {want}s for {length}s: both must be "
+                "finite numbers of seconds"
+            )
         if want < 0:
             raise ValueError(f"line {n} asks to start at {want}s, before the film")
         if length < 0:
