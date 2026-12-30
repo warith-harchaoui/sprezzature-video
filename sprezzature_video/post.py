@@ -23,7 +23,8 @@ ffmpeg binary directly, for a single-frame extract.
 
 :func:`bake_poster` goes through ``video-helper``, which already owns the ffmpeg
 primitives it needs by name: ``image_loop_to_video``, ``concat_videos``,
-``video_dimensions``.
+``video_dimensions``; only the silent track it gives frame 0 calls ffprobe and
+ffmpeg directly.
 
 Author
 ------
@@ -32,6 +33,7 @@ Author
 
 from __future__ import annotations
 
+import json
 import math
 import shutil
 import subprocess
@@ -160,28 +162,98 @@ def bake_poster(video: Path | str, still: Path | str, out: Path | str) -> Path:
     rather than a hand-rolled filtergraph: the concat has to match frame rate
     and dimensions exactly or the join stutters, and that matching is precisely
     what the helper already does.
+
+    The concat demuxer takes its streams from the first file, so a film with
+    sound needs a frame 0 with sound too: :func:`_add_silence` gives it a
+    silent track at the film's own sample rate and channel layout.
     """
     import video_helper as vh
 
     video, still, out = Path(video), Path(still), Path(out)
     probe = vh.video_dimensions(str(video))
-    fps = int(round(float(probe.get("fps") or 30)))
+    # ``frame_rate``, the key video-helper writes: ``fps`` was read here, never
+    # found, so every film came out at 30 fps. A float keeps 29.97 as it is.
+    fps = float(probe["frame_rate"])
 
-    work = out.parent / f".{out.stem}-frame0.mp4"
+    frame0 = out.parent / f".{out.stem}-frame0.mp4"
+    voiced = out.parent / f".{out.stem}-frame0-voiced.mp4"
     try:
         # One frame, at the film's own rate and size, so concat does not
         # re-time or re-scale anything.
         vh.image_loop_to_video(
             str(still),
             1.0 / fps,
-            str(work),
+            str(frame0),
             frame_rate=fps,
             width=int(probe["width"]),
             height=int(probe["height"]),
         )
-        vh.concat_videos([str(work), str(video)], str(out), frame_rate=fps)
+        first = frame0
+        if probe["has_sound"]:
+            first = _add_silence(frame0, voiced, like=video, seconds=1.0 / fps)
+        vh.concat_videos([str(first), str(video)], str(out), frame_rate=fps)
     finally:
-        work.unlink(missing_ok=True)
+        frame0.unlink(missing_ok=True)
+        voiced.unlink(missing_ok=True)
+    return out
+
+
+def _add_silence(clip: Path, out: Path, *, like: Path, seconds: float) -> Path:
+    """
+    Give the silent *clip* a silent audio track shaped like the sound of *like*.
+
+    Sample rate and channel layout come from *like*'s first audio stream: the
+    concat demuxer decodes every file with the first one's parameters, so a
+    mono 44.1 kHz frame 0 in front of a stereo 48 kHz film would garble it.
+    ``video-helper`` has no primitive for this, hence the direct ffprobe and
+    ffmpeg calls.
+    """
+    found = shutil.which("ffprobe")
+    if found is None:
+        raise FileNotFoundError("ffprobe is not on PATH; it is required for post-processing")
+    shown = subprocess.run(
+        [
+            found,
+            "-v",
+            "error",
+            "-select_streams",
+            "a:0",
+            "-show_entries",
+            "stream=sample_rate,channels,channel_layout",
+            "-of",
+            "json",
+            str(like),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    audio = json.loads(shown)["streams"][0]
+    layout = audio.get("channel_layout") or f"{int(audio['channels'])}c"
+    cmd = [
+        _ffmpeg(),
+        "-y",
+        "-v",
+        "error",
+        "-i",
+        str(clip),
+        "-f",
+        "lavfi",
+        "-i",
+        f"anullsrc=r={int(audio['sample_rate'])}:cl={layout}",
+        "-map",
+        "0:v",
+        "-map",
+        "1:a",
+        "-c:v",
+        "copy",
+        "-c:a",
+        "aac",
+        "-t",
+        f"{seconds}",
+        _path_arg(out),
+    ]
+    subprocess.run(cmd, check=True, capture_output=True)
     return out
 
 
