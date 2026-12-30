@@ -188,6 +188,15 @@ def load(path: Path | str) -> FilmSpec:
                 "start": float(raw.get("start", 0.0)),
             }
         )
+    # ``pitch.scene_of`` walks the starts in order and stops at the first one
+    # still to come: starts that went backwards put lines under the wrong
+    # scene, and the pitch was judged on it. ``not b > a`` refuses nan too.
+    for n, (before, after) in enumerate(zip(scenes, scenes[1:], strict=False), 1):
+        if not after["start"] > before["start"]:
+            raise ValueError(
+                f"{target}: scene {n} starts at {after['start']}s, not after scene "
+                f"{n - 1} at {before['start']}s; scenes are written in film order"
+            )
 
     pitch: dict[str, list[int]] = {}
     for beat, indices in (doc.get("pitch") or {}).items():
