@@ -311,15 +311,26 @@ def _inside(root: Path | str, rel: str) -> Path:
     root the folder that holds the clones, which is how the suite's own films
     are checked.
 
+    The joined path is resolved before the comparison: until 0.7.0 a symbolic
+    link inside the root, pointing out of it, passed the spelling checks and
+    reopened the same oracle.
+
     Raises
     ------
     ValueError
-        If *rel* is absolute or climbs out of *root* with ``..``.
+        If *rel* is absolute, climbs out of *root* with ``..``, or resolves
+        through a link to a place outside *root*.
     """
     rel_path = Path(rel)
-    if rel_path.is_absolute() or rel_path.drive or ".." in rel_path.parts:
+    joined = Path(root) / rel_path
+    if (
+        rel_path.is_absolute()
+        or rel_path.drive
+        or ".." in rel_path.parts
+        or not joined.resolve().is_relative_to(Path(root).resolve())
+    ):
         raise ValueError(f"{rel!r} leaves the root; a claim source is a path inside it")
-    return Path(root) / rel_path
+    return joined
 
 
 def _read(target: Path) -> str:

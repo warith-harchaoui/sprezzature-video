@@ -68,6 +68,7 @@ Author
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Literal
 
 try:
@@ -394,14 +395,23 @@ def audit_assets(body: AssetsIn) -> dict[str, Any]:
     ------
     HTTPException
         400 when the spec does not load or declares no assets: "0/0 in hand"
-        would read as a film that can be rebuilt.
+        would read as a film that can be rebuilt. 403 when the tree, the
+        repository or any path an asset names, resolved, lies outside
+        :data:`CONFINE_ENV`.
     """
     from sprezzature_video import assets as assets_mod
 
     film = _load(body.spec)
     if not film.ledger.assets:
         raise HTTPException(status_code=400, detail="no assets declared — nothing was audited")
-    verdicts = film.ledger.audit(_confined(body.tree), _confined(body.repo))
+    tree, repo = _confined(body.tree), _confined(body.repo)
+    # Each asset's own paths too: a ``rel`` or ``source`` with ``..`` climbed
+    # out of the fence, and the verdict told whether a file existed there.
+    for asset in film.ledger.assets:
+        _confined(str(Path(tree) / asset.rel))
+        if asset.source:
+            _confined(str(Path(repo) / asset.source))
+    verdicts = film.ledger.audit(tree, repo)
     return {
         "verdicts": [
             {"rel": v.asset.rel, "state": v.state.value, "ok": v.ok, "detail": v.detail}
