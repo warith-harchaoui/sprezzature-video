@@ -10,7 +10,6 @@ ffmpeg is needed.
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -19,16 +18,16 @@ from click.testing import CliRunner
 from sprezzature_video import post
 from sprezzature_video.cli import main
 
-SAID = b"noise\n" * 50 + b"film.mp4: Invalid data found when processing input\n"
+SAID = "noise\n" * 50 + "film.mp4: Invalid data found when processing input\n"
 
 
 @pytest.fixture()
 def refusing(monkeypatch: pytest.MonkeyPatch) -> None:
-    def refuse(cmd: list[str], **_kwargs: object) -> None:
-        raise subprocess.CalledProcessError(1, cmd, output=b"", stderr=SAID)
+    def refuse(cmd: list[str], **_kwargs: object) -> dict[str, object]:
+        return {"code": 1, "out": "", "err": SAID}
 
     monkeypatch.setattr(post, "_ffmpeg", lambda: "ffmpeg")
-    monkeypatch.setattr(post.subprocess, "run", refuse)
+    monkeypatch.setattr(post.osh, "system", refuse)
 
 
 def test_poster_says_what_ffmpeg_said(refusing: None, tmp_path: Path) -> None:

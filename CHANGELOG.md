@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [0.7.0] — unreleased
 
+### Changed
+
+- `poster`, the frame-0 audio probe and the loudness reading find and run
+  ffmpeg through `os_helper.which` and `os_helper.system`. A failed run still
+  raises a `RuntimeError` ending with the tail of ffmpeg's stderr. The floor
+  rises to `os-helper>=5.0.0`.
+
 ### Changed (breaking)
 
 The command line follows the suite's CLI contract (lot 7, 2026-12-28), which

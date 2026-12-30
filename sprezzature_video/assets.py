@@ -155,9 +155,9 @@ def _digest(path: Path) -> str:
     require the dependency — the audit is useful on a machine that has the tree
     but not the full toolchain.
     """
-    import os_helper as oh
+    import os_helper as osh
 
-    return oh.hashfile(str(path))
+    return osh.hashfile(str(path))
 
 
 @dataclass
@@ -279,7 +279,7 @@ class AssetLedger:
             assumed: a silently bad copy is the failure this class exists to
             make impossible.
         """
-        import os_helper as oh
+        import os_helper as osh
 
         tree, repo = Path(tree), Path(repo)
         todo = [
@@ -301,8 +301,8 @@ class AssetLedger:
         done: list[str] = []
         for asset in todo:
             dest, src = tree / asset.rel, repo / asset.source
-            oh.make_directory(str(dest.parent))
-            oh.copyfile(str(src), str(dest))
+            osh.make_directory(str(dest.parent))
+            osh.copyfile(str(src), str(dest))
             if _digest(dest) != _digest(src):
                 raise OSError(f"copy of {asset.rel} does not match {asset.source}")
             done.append(f"restored {asset.rel} <- {asset.source}")

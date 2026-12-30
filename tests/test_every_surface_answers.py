@@ -164,7 +164,7 @@ def test_poster_without_ffmpeg_is_a_clean_usage_error(
     monkeypatch.setattr(shutil, "which", lambda *_a, **_k: None)
     monkeypatch.setenv("PATH", "")
     ran: list[object] = []
-    monkeypatch.setattr(post.subprocess, "run", lambda *a, **k: ran.append(a))
+    monkeypatch.setattr(post.osh, "system", lambda *a, **k: ran.append(a))
     result = CliRunner().invoke(
         cli_main, ["poster", str(film), "--out", str(tmp_path / "p.jpg"), "--at", "1"]
     )

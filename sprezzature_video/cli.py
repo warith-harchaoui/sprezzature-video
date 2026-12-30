@@ -25,7 +25,6 @@ Author
 
 from __future__ import annotations
 
-import subprocess
 import sys
 from pathlib import Path
 
@@ -273,7 +272,7 @@ def poster(video: str, out: str, at: float) -> None:
         raise _WrongCall(f"{exc}. Install ffmpeg, then run poster again.") from None
     try:
         click.echo(str(post.poster(video, out, at=at)))
-    except (subprocess.CalledProcessError, RuntimeError) as exc:
+    except RuntimeError as exc:
         raise _WrongCall(f"ffmpeg could not take a frame of {video}: {exc}") from None
 
 

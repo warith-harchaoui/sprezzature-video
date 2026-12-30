@@ -21,7 +21,6 @@ Author
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -182,11 +181,11 @@ def test_poster_on_a_file_ffmpeg_refuses_is_a_wrong_call(
     """No ffmpeg needed: the refusal is what is under test, so it is staged."""
     from sprezzature_video import post
 
-    def refuse(*_args: object, **_kwargs: object) -> None:
-        raise subprocess.CalledProcessError(1, "ffmpeg")
+    def refuse(*_args: object, **_kwargs: object) -> dict[str, object]:
+        return {"code": 1, "out": "", "err": "Invalid data found when processing input"}
 
     monkeypatch.setattr(post, "_ffmpeg", lambda: "ffmpeg")
-    monkeypatch.setattr(post.subprocess, "run", refuse)
+    monkeypatch.setattr(post.osh, "system", refuse)
     not_a_film = tmp_path / "film.mp4"
     not_a_film.write_text("text", encoding="utf-8")
     result = CliRunner().invoke(

@@ -72,7 +72,11 @@ dependencies = [
     # toute la suite au lieu d'une copie par brique. Son import est paresseux,
     # il ne charge que click et la bibliothèque standard, ni requests ni yaml.
     # Le `<5` part le même jour, avec toutes les bornes hautes de la suite.
-    "os-helper>=4.4.0",
+    #
+    # Relevé à 5.0.0 le 2026-12-30 : `post.py` cherche ffmpeg par
+    # `os_helper.which` puis le lance par `os_helper.system` avec une liste
+    # d'arguments, deux usages apparus en 5.0.0.
+    "os-helper>=5.0.0",
     # Specs are YAML, like `assets/*.yaml` everywhere else in the suite, so a
     # film is a reviewable text file rather than a Python literal.
     # The command line, and the only parser since 2026-10-25.

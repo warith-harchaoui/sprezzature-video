@@ -35,10 +35,10 @@ from __future__ import annotations
 
 import json
 import math
-import shutil
-import subprocess
 from pathlib import Path
 from typing import Any
+
+import os_helper as osh
 
 #: EBU R 128 integrated loudness target, in LUFS. -16 rather than broadcast's
 #: -23 because these are watched on phones and in browser tabs, where -23 is
@@ -61,7 +61,7 @@ def _ffmpeg() -> str:
         ``FileNotFoundError`` on the string "ffmpeg" from deep inside
         ``subprocess``, which reads as a bug in this package.
     """
-    found = shutil.which("ffmpeg")
+    found = osh.which("ffmpeg")
     if found is None:
         raise FileNotFoundError("ffmpeg is not on PATH; it is required for post-processing")
     return found
@@ -72,27 +72,32 @@ def _ffmpeg() -> str:
 STDERR_TAIL = 1000
 
 
-def _run(cmd: list[str], *, text: bool = False) -> subprocess.CompletedProcess[Any]:
+def _run(cmd: list[str]) -> dict[str, Any]:
     """
-    Run *cmd*, raising a ``RuntimeError`` that carries the tail of its stderr.
+    Run *cmd* through ``osh.system``, raising a ``RuntimeError`` that carries
+    the tail of its stderr.
 
-    ``check=True`` with ``capture_output=True`` kept ffmpeg's explanation in
-    the ``CalledProcessError`` and out of its message, so "returned non-zero
-    exit status 1" was all a reader saw.
+    ``check=True`` with ``capture_output=True`` once kept ffmpeg's
+    explanation in the ``CalledProcessError`` and out of its message, so
+    "returned non-zero exit status 1" was all a reader saw. The exit code is
+    tested here rather than with ``check_exitcode=True``, whose message
+    leaves stderr out.
+
+    Returns
+    -------
+    dict
+        ``{"out", "err", "code"}``, both streams decoded as text.
 
     Raises
     ------
     RuntimeError
         If *cmd* exits non-zero; the message ends with what it wrote on stderr.
     """
-    try:
-        return subprocess.run(cmd, check=True, capture_output=True, text=text)
-    except subprocess.CalledProcessError as exc:
-        said = exc.stderr or ""
-        if isinstance(said, bytes):
-            said = said.decode("utf-8", errors="replace")
-        tail = said.strip()[-STDERR_TAIL:] or "nothing on stderr"
-        raise RuntimeError(f"{Path(cmd[0]).name} exited {exc.returncode}: {tail}") from exc
+    done = osh.system(cmd, check_exitcode=False)
+    if done["code"] != 0:
+        tail = done["err"].strip()[-STDERR_TAIL:] or "nothing on stderr"
+        raise RuntimeError(f"{Path(cmd[0]).name} exited {done['code']}: {tail}")
+    return done
 
 
 def _path_arg(path: Path | str) -> str:
@@ -238,7 +243,7 @@ def _add_silence(clip: Path, out: Path, *, like: Path, seconds: float) -> Path:
     ``video-helper`` has no primitive for this, hence the direct ffprobe and
     ffmpeg calls.
     """
-    found = shutil.which("ffprobe")
+    found = osh.which("ffprobe")
     if found is None:
         raise FileNotFoundError("ffprobe is not on PATH; it is required for post-processing")
     shown = _run(
@@ -253,9 +258,8 @@ def _add_silence(clip: Path, out: Path, *, like: Path, seconds: float) -> Path:
             "-of",
             "json",
             str(like),
-        ],
-        text=True,
-    ).stdout
+        ]
+    )["out"]
     audio = json.loads(shown)["streams"][0]
     layout = audio.get("channel_layout") or f"{int(audio['channels'])}c"
     cmd = [
@@ -389,9 +393,9 @@ def measured_loudness(video: Path | str) -> float:
         "null",
         "-",
     ]
-    done = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    done = osh.system(cmd, check_exitcode=False)
     # loudnorm's summary goes to stderr, and the key is "Input Integrated".
-    for line in done.stderr.splitlines():
+    for line in done["err"].splitlines():
         if "Input Integrated" in line:
             return float(line.split(":")[1].strip().split()[0])
     raise RuntimeError(f"ffmpeg reported no integrated loudness for {video}")
