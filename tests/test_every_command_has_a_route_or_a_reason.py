@@ -37,6 +37,7 @@ ROUTED = {
 #: Commands that stay off HTTP, each with the reason the API docstring gives.
 NOT_ROUTED = {
     "poster": "writes a JPEG on the server through ffmpeg",
+    "attention": "drives headless Chrome and a 90 MB model, writing frames on the server",
     "skill": "installs files for the agent on the machine that runs it",
 }
 

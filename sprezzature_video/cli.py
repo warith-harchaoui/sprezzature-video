@@ -277,6 +277,35 @@ def poster(video: str, out: str, at: float) -> None:
 
 
 @main.command()
+@click.argument("composition", type=click.Path(exists=True, dir_okay=False))
+@click.option(
+    "--out",
+    default="film-attention",
+    show_default=True,
+    help="Folder for the frames, the scene heats and the contact sheet.",
+)
+@click.option("--cta", default="", help="Text of the call to action, when no data-cta marks it.")
+@click.option("--model", default=None, help="ONNX attention model (default: ux-laws' own).")
+@_json_option
+def attention(composition: str, out: str, cta: str, model: str | None, as_json: bool) -> None:
+    """Where the eye goes in each scene of a film: does it find the ask?
+
+    COMPOSITION is a HyperFrames index.html. Exits 1 on a warning: a scene's
+    message missed or outdrawn, the call to action off the last 20 seconds,
+    under 5 seconds there, or missed by the gaze.
+    """
+    from sprezzature_video import attention as att
+
+    data = att.read_film(Path(composition), Path(out), model, cta)
+    if as_json:
+        envelope.emit(data)
+    else:
+        click.echo(att.render(data), nl=False)
+    if any(f["rule"] != "FILM206" for f in data["findings"]):
+        sys.exit(1)
+
+
+@main.command()
 @click.argument("text_file", type=click.Path(exists=True, dir_okay=False))
 @click.option(
     "--lang", default="en", type=click.Choice(["en", "fr"]), help="Which charter to apply."

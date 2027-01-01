@@ -67,6 +67,7 @@ Les mêmes fonctions derrière cinq portes.
 | `assets SPEC --tree DIR [--repo DIR] [--restore]` | Audite l'arbre d'actifs. `--restore` recopie d'abord les fichiers suivis absents, et rien d'autre. | un actif manque à l'appel |
 | `captions SPEC --lang LANG [--out FILE] [--translated]` | Écrit le WebVTT depuis la narration de la spécification. `--translated` omet les balises de voix. | |
 | `poster VIDEO --out FILE --at SECONDES` | Extrait une image en JPEG par ffmpeg. | |
+| `attention COMPOSITION [--cta TEXTE] [--out DOSSIER]` | Prédit où va le regard dans chaque scène, puis s'il trouve l'appel à l'action à la fin. | un message ou l'appel est manqué |
 | `prose FILE [--lang en\|fr] [--strict]` | Confronte chaque ligne d'un fichier texte à la charte d'écriture. | `--strict` et une alerte ferme |
 | `pitch SPEC --duration SECONDES [--voice LANG]` | Vérifie les trois temps problème, solution, ingrédient secret. | une alerte |
 | `calque SPEC [--from en] [--to fr]` | Signale une coupe en deuxième langue qui se lit comme une traduction de la première. | la coupe est soupçonnée |
@@ -82,7 +83,7 @@ ou négative, ou dont le fichier audio manque, ou, pour `poster`, pas de
 `ffmpeg` dans le `PATH` ou un fichier que ffmpeg refuse. La complétion
 du shell et les codes de sortie sont affichés par `sprezzature-video --help`.
 
-Les six contrôles (`verify`, `scan`, `assets`, `prose`, `pitch`, `calque`)
+Les contrôles (`verify`, `scan`, `assets`, `prose`, `pitch`, `calque`, `attention`)
 prennent `--json`. La sortie standard porte alors une seule enveloppe JSON,
 `{"ok": true, "data": <verdict>, "error": null}`, dont le champ `data` a la
 forme que rend la route HTTP correspondante. `ok` dit que le contrôle a
@@ -294,6 +295,32 @@ tiendrait lieu de lecture serait pire que pas de vérification du tout.
 D'autres exécutions, avec leur sortie, sont dans [EXAMPLES.md](EXAMPLES.md).
 Le routage des agents est dans [TRIGGERS.md](TRIGGERS.md), et le skill que lit
 un agent est dans [`sprezzature_video/skill/`](sprezzature_video/skill/SKILL.md).
+
+### `attention` : où va le regard, scène après scène
+
+```bash
+make-film attention films/accessibility/index.html --cta "Early access"
+```
+
+Un spectateur voit un film une fois, à son rythme, sans revenir à une scène
+dont il a manqué le propos. Le message de chaque scène doit donc se trouver là
+où le regard se pose d'abord, tandis que l'appel à l'action doit rester assez
+longtemps à l'écran pour qu'on y réponde. `attention` charge une fois la
+composition HyperFrames dans Chrome sans fenêtre. Il place sa timeline à 60 %
+de chaque scène, lit chaque bloc de texte avec sa boîte, puis demande au
+modèle d'attention de `sprezzature-ux-laws` où le regard se pose sur cette
+image. Le message d'une scène est le bloc marqué `data-key`, sinon son plus
+grand texte. L'appel à l'action est le bloc marqué `data-cta`, sinon le texte
+donné par `--cta`. La chaleur de chaque scène s'écrit dans `--out`, avec
+`attention-sheet.png` qui range les scènes côte à côte avec leurs secondes.
+
+`FILM201` et `FILM202` signalent le message d'une scène manqué par les six
+premières fixations ou moins regardé que sa surface. Une carte de fin tient de
+5 à 20 secondes : `FILM203` signale un appel à l'action absent des 20
+dernières secondes, `FILM204` un appel qui y tient moins de 5. `FILM205`
+signale un regard qui le manque dans sa scène. Au-delà de 6 minutes, le temps
+de visionnage chute (GUO, KIM et RUBIN, 2014), ce que `FILM206` note sans
+faire échouer le film.
 
 ---
 

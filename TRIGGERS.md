@@ -42,6 +42,7 @@ When one of these nouns appears about a film, this package is in scope:
 - **re-render**, re-cut, rebuild, regenerate, « remonter »
 - **caption**, subtitle, VTT (WebVTT, Web Video Text Tracks, the caption file a browser player reads), « sous-titres »
 - **poster**, thumbnail, preview frame, "the image before you press play"
+- **attention**, where do viewers look, attention heatmap of a film, is the call to action seen, end card, « où regarde le spectateur »
 - **loudness**, volume across a series
 - **pitch**, problem, solution, secret sauce, "does the film explain anything"
 - **second language**, translated cut, calque, « décalque »
@@ -65,6 +66,7 @@ reimplementing either.
 | `assets` | "Can this film be rendered again from a clone?" Tracked, derived or sole, per file. `--restore` copies back absent tracked files only. |
 | `captions` / `build_captions` | "Give me subtitles for this film." WebVTT from the narration script and the measured audio. |
 | `poster` | "Give me a thumbnail / preview frame." One JPEG frame at a chosen time. |
+| `attention` | "Where do viewers look? Is the call to action seen?" The predicted gaze per scene, the end card timed. |
 | `pitch` | "Does the film explain itself?" Problem, solution, secret sauce, on screen or (`--voice`) in the narration. |
 | `calque` | "Was the French cut written, or translated from the English?" |
 | `prose` | "Check this script against the writing charter." Dashes, comma-and, negative openings, banned phrases. |
@@ -92,6 +94,7 @@ ask a server for data) is the FastAPI app.
 | Liveness | `__version__` | `-V`, `--version` | `GET /health` | `health` |
 | Audit assets | `AssetLedger.audit`, `.restore` | `assets SPEC --tree DIR [--restore]` | - | - |
 | Poster frame | `post.poster` | `poster VIDEO --out FILE --at S` | - | - |
+| Where the eye goes | `attention.read_film` | `attention COMPOSITION --cta TEXT` | - | - |
 | Pitch | `from_spec`, `from_narration`, `check_pitch` | `pitch SPEC --duration S [--voice LANG]` | - | - |
 | Calque | `compare_spec`, `compare_cuts` | `calque SPEC --from en --to fr` | - | - |
 | Prose charter | `check_line`, `measure_prose` | `prose FILE --lang en\|fr [--strict]` | - | - |
