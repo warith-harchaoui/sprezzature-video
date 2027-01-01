@@ -277,6 +277,47 @@ def poster(video: str, out: str, at: float) -> None:
 
 
 @main.command()
+@click.argument("spec_path", type=click.Path(exists=True, dir_okay=False))
+@click.option("--root", default=".", help="Directory claim sources are relative to.")
+@_json_option
+def blame(spec_path: str, root: str, as_json: bool) -> None:
+    """Date each false claim: the last commit where it held, the first where it failed.
+
+    Reads the git history of each claim's source with no checkout. Exits 1 when
+    a claim is false today, 0 when every claim holds.
+    """
+    from sprezzature_video import blame as blame_mod
+
+    film = _film(spec_path)
+    if not film.claims:
+        raise _WrongCall(f"{spec_path}: no claims declared — nothing was dated")
+    try:
+        found = [blame_mod.blame(c, root) for c in film.claims]
+    except RuntimeError as exc:
+        raise _WrongCall(str(exc)) from None
+    if as_json:
+        envelope.emit(
+            {
+                "claims": [
+                    {
+                        "text": b.claim.text,
+                        "holds": b.holds_now,
+                        "held_at": b.held_at.__dict__ if b.held_at else None,
+                        "broke_at": b.broke_at.__dict__ if b.broke_at else None,
+                        "versions_read": b.read,
+                    }
+                    for b in found
+                ]
+            }
+        )
+    else:
+        for b in found:
+            click.echo(("ok   " if b.holds_now else "FAIL ") + b.sentence)
+    if not all(b.holds_now for b in found):
+        sys.exit(1)
+
+
+@main.command()
 @click.argument("composition", type=click.Path(exists=True, dir_okay=False))
 @click.option(
     "--out",

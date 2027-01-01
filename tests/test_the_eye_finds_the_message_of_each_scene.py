@@ -154,3 +154,12 @@ def test_an_ask_that_arrives_too_early_is_off_the_end_card() -> None:
     assert [f["rule"] for f in fa.findings(readings, clips, 50.0, True)] == ["FILM203"]
     long = fa.findings(readings[1:], clips[1:], 400.0, False)
     assert [f["rule"] for f in long] == ["FILM206"]
+
+
+def test_a_kicker_is_never_the_message_when_a_title_or_a_picture_is_there() -> None:
+    kicker = {**HEADLINE, "text": "A FLOW, DRAWN AS A DOCUMENT", "size": 36, "spacing": 6}
+    title = {**HEADLINE, "text": "Organic search fills the funnel", "size": 18}
+    chart = {**HEADLINE, "text": "img", "picture": True, "w": 800, "h": 600}
+    assert fa.message_of([kicker, title])["text"] == title["text"]
+    assert fa.message_of([kicker, chart])["picture"]
+    assert fa.message_of([kicker])["text"] == kicker["text"]

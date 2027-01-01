@@ -38,6 +38,7 @@ ROUTED = {
 NOT_ROUTED = {
     "poster": "writes a JPEG on the server through ffmpeg",
     "attention": "drives headless Chrome and a 90 MB model, writing frames on the server",
+    "blame": "runs git over the history of checkouts on the server",
     "skill": "installs files for the agent on the machine that runs it",
 }
 

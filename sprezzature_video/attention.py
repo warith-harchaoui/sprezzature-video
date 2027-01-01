@@ -16,7 +16,7 @@ that frame. One frame per scene, at :data:`AT` of its length, once the
 entrances have played.
 
 The message of a scene is the element marked ``data-key``, or else its
-largest block of text. The call to action is the element marked
+largest block of text that is not a kicker, or else its largest picture. The call to action is the element marked
 ``data-cta``, or else the text given with ``--cta``.
 
 Findings (warnings, because the model predicts looking, not remembering):
@@ -62,13 +62,18 @@ PRELOAD = "window.__timelines = window.__timelines || {};"
 #: A block counts by its tag or its marks; any other element counts when it
 #: carries text of its own (an end card's ask often sits in a bare div).
 TEXT_JS = """JSON.stringify([...document.querySelectorAll('section.clip *')]
-  .filter(e => e.matches('h1,h2,h3,h4,p,li,a,figcaption,blockquote,[data-key],[data-cta]')
+  .filter(e => e.matches('h1,h2,h3,h4,p,li,a,figcaption,blockquote,img,svg,video,canvas,[data-key],[data-cta]')
     || [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
+  .filter(e => !e.checkVisibility || e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}))
   .map(e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
-    return {text: (e.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 120),
+    const picture = e.matches('img,svg,video,canvas');
+    return {text: picture ? (e.getAttribute('alt') || e.getAttribute('aria-label') || e.tagName.toLowerCase())
+                          : (e.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 120),
+            picture,
             key: e.hasAttribute('data-key'), cta: e.getAttribute('data-cta') || '',
-            size: parseFloat(s.fontSize), x: r.x, y: r.y, w: r.width, h: r.height}; })
-  .filter(b => b.text && b.w > 0 && b.h > 0 && b.y < innerHeight && b.x < innerWidth))"""
+            size: parseFloat(s.fontSize), spacing: parseFloat(s.letterSpacing) || 0, x: r.x, y: r.y, w: r.width, h: r.height}; })
+  .filter(b => b.text && b.w > 0 && b.h > 0 && b.x + b.w > 0 && b.y + b.h > 0
+    && b.y < innerHeight && b.x < innerWidth))"""
 
 _SCENE = re.compile(
     r'<section\b[^>]*\bid="([^"]+)"[^>]*\bclass="[^"]*\bclip\b[^"]*"[^>]*'
@@ -132,19 +137,39 @@ def seek(t: float) -> str:
         "(() => { document.querySelectorAll('section.clip').forEach(s => {"
         " const a = +s.dataset.start, d = +s.dataset.duration;"
         f" s.style.visibility = ({t} >= a && {t} < a + d) ? 'visible' : 'hidden'; }});"
-        f" const tl = (window.__timelines || {{}}).main; if (tl) tl.seek({t}, false);"
-        " return true; })()"
+        f" const tl = (window.__timelines || {{}}).main; if (!tl) return false;"
+        f" tl.seek({t}, false); return true; }})()"
     )
 
 
+def is_eyebrow(box: dict[str, Any]) -> bool:
+    """A kicker above a title: all capitals, letters spaced out."""
+    text = box["text"]
+    return any(c.isalpha() for c in text) and text == text.upper() and box.get("spacing", 0) > 0
+
+
 def message_of(boxes: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """The block marked ``data-key``, else the largest text."""
+    """The block marked ``data-key``, else the largest text that is not a kicker.
+
+    The kicker of a scene ("A FLOW, DRAWN AS A DOCUMENT") is often its largest
+    type and never its point: the title under it is.
+    """
     marked = [b for b in boxes if b.get("key")]
-    return marked[0] if marked else max(boxes, key=lambda b: b["size"], default=None)
+    if marked:
+        return marked[0]
+    words = [b for b in boxes if not b.get("picture")]
+    plain = [b for b in words if not is_eyebrow(b)]
+    if plain:
+        return max(plain, key=lambda b: b["size"])
+    pictures = [b for b in boxes if b.get("picture")]
+    if pictures:  # a scene whose only words are its kicker is about its picture
+        return max(pictures, key=lambda b: b["w"] * b["h"])
+    return max(words, key=lambda b: b["size"], default=None)
 
 
 def cta_of(boxes: list[dict[str, Any]], text: str = "") -> dict[str, Any] | None:
     """The block marked ``data-cta``, else the first whose text holds ``text``."""
+    boxes = [b for b in boxes if not b.get("picture")]
     marked = [b for b in boxes if b.get("cta")]
     if marked:
         return marked[0]
@@ -153,13 +178,23 @@ def cta_of(boxes: list[dict[str, Any]], text: str = "") -> dict[str, Any] | None
 
 
 def end_card_time(clips: list[Scene], carries: list[bool], film: float) -> float:
-    """Seconds of the last :data:`END_WINDOW` during which a clip carrying the ask is on."""
+    """Seconds of the last :data:`END_WINDOW` during which a clip carrying the ask is on.
+
+    Clips overlap at their cross-fades, so their spans are merged before they
+    are counted. Each clip is judged on its one frame (:data:`AT` of its length).
+    """
     window = film - END_WINDOW
-    return sum(
-        max(0.0, min(s.start + s.duration, film) - max(s.start, window))
+    spans = sorted(
+        (max(s.start, window), min(s.start + s.duration, film))
         for s, on in zip(clips, carries, strict=True)
         if on
     )
+    held, reach = 0.0, window
+    for a, b in spans:
+        a = max(a, reach)
+        if b > a:
+            held, reach = held + b - a, b
+    return held
 
 
 def findings(
@@ -215,6 +250,13 @@ def _size(html: str) -> tuple[int, int]:
     return (int(found[1]), int(found[2])) if found else (1920, 1080)
 
 
+def _one(att: Any, density: Any, box: dict[str, Any] | None) -> Any:
+    if box is None:
+        return None
+    found = att.read_boxes(density, [att.Box(box["text"], box["x"], box["y"], box["w"], box["h"])])
+    return found[0] if found else None
+
+
 def read_scene(att: Any, model: Any, scene: Scene, shot: Any, cta: str) -> SceneReading:
     """The attention reading of one scene's frame; its heat lands beside the frame."""
     from PIL import Image
@@ -225,9 +267,10 @@ def read_scene(att: Any, model: Any, scene: Scene, shot: Any, cta: str) -> Scene
     marks = [att.Box(b["text"], b["x"], b["y"], b["w"], b["h"]) for b in (key, ask) if b]
     heat = shot.png.with_name(f"{scene.id}-attention.png")
     att.overlay(image, density, marks).save(heat)
-    read = {b.text: b for b in att.read_boxes(density, marks)}
-    k = read.get(key["text"]) if key else None
-    a = read.get(ask["text"]) if ask else None
+    # Each read on its own: two boxes with the same words must not share a reading,
+    # and a box the frame does not hold reads as not reached, not as another box.
+    k = _one(att, density, key)
+    a = _one(att, density, ask)
     return SceneReading(
         scene.id,
         scene.moment,

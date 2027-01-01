@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `blame SPEC` dates each false claim: the last commit where it held and the
+  first where it failed, read with `git log --follow` and `git show` on the
+  claim's source, judged by the same `verify`. Nothing is checked out or
+  built, so no version is skipped for failing to build.
 - `attention COMPOSITION` predicts where the eye goes in each scene of a
   HyperFrames film. The composition is loaded once in headless Chrome, its
   timeline sought to 60 % of each scene; the attention model of

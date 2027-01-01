@@ -61,6 +61,7 @@ The same functions behind five doors.
 | Command | What it does | Exit 1 when |
 |---|---|---|
 | `verify SPEC [--root DIR]` | Checks each declared claim against the code. | a claim fails |
+| `blame SPEC [--root DIR]` | Dates each false claim from the git history of its source: the last commit where it held, the first where it failed, renames followed, nothing checked out. | a claim fails |
 | `scan COMPOSITION [--spec SPEC] [--ignore 2026,3.5]` | Lists numbers in the visible text of an HTML composition that no claim accounts for. `--ignore` takes whole numbers (every way of writing them) and written forms such as `3.5` or `-5`; separate with `;` when one holds a comma (`2026;3,5`). | a number is unaccounted for |
 | `assets SPEC --tree DIR [--repo DIR] [--restore]` | Audits the asset tree. `--restore` first copies back absent tracked files, and nothing else. | an asset is not in hand |
 | `captions SPEC --lang LANG [--out FILE] [--translated]` | Writes WebVTT from the spec's narration. `--translated` omits voice tags. | |
@@ -296,7 +297,8 @@ be acted on. `attention` loads the HyperFrames composition once in headless
 Chrome. It seeks its timeline to 60 % of each scene, reads every block of text
 with its box, then asks the attention model of `sprezzature-ux-laws` where the
 gaze lands on that frame. The message of a scene is the block marked
-`data-key`, or else its largest text. The call to action is the block marked
+`data-key`, or else its largest text. A kicker in spaced capitals never counts
+when a title or a picture is on screen. The call to action is the block marked
 `data-cta`, or else the text given with `--cta`. The heat of each scene lands
 in `--out`, with `attention-sheet.png` laying the scenes side by side with
 their seconds.

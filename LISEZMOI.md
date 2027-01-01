@@ -63,6 +63,7 @@ Les mêmes fonctions derrière cinq portes.
 | Commande | Ce qu'elle fait | Sortie 1 quand |
 |---|---|---|
 | `verify SPEC [--root DIR]` | Vérifie chaque revendication déclarée contre le code. | une revendication échoue |
+| `blame SPEC [--root DIR]` | Date chaque revendication fausse par l'historique git de sa source : le dernier commit où elle tenait, le premier où elle a cessé, renommages suivis, rien d'extrait. | une revendication échoue |
 | `scan COMPOSITION [--spec SPEC] [--ignore 2026,3.5]` | Liste les nombres du texte visible d'une composition HTML qu'aucune revendication n'explique. `--ignore` prend des nombres entiers (toutes leurs graphies) et des formes écrites comme `3.5` ou `-5` ; le point-virgule sépare quand l'une porte une virgule (`2026;3,5`). | un nombre reste inexpliqué |
 | `assets SPEC --tree DIR [--repo DIR] [--restore]` | Audite l'arbre d'actifs. `--restore` recopie d'abord les fichiers suivis absents, et rien d'autre. | un actif manque à l'appel |
 | `captions SPEC --lang LANG [--out FILE] [--translated]` | Écrit le WebVTT depuis la narration de la spécification. `--translated` omet les balises de voix. | |
@@ -310,7 +311,8 @@ composition HyperFrames dans Chrome sans fenêtre. Il place sa timeline à 60 %
 de chaque scène, lit chaque bloc de texte avec sa boîte, puis demande au
 modèle d'attention de `sprezzature-ux-laws` où le regard se pose sur cette
 image. Le message d'une scène est le bloc marqué `data-key`, sinon son plus
-grand texte. L'appel à l'action est le bloc marqué `data-cta`, sinon le texte
+grand texte. Un surtitre en capitales espacées ne compte jamais quand un titre
+ou une image est à l'écran. L'appel à l'action est le bloc marqué `data-cta`, sinon le texte
 donné par `--cta`. La chaleur de chaque scène s'écrit dans `--out`, avec
 `attention-sheet.png` qui range les scènes côte à côte avec leurs secondes.
 

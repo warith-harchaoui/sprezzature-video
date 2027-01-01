@@ -42,6 +42,7 @@ When one of these nouns appears about a film, this package is in scope:
 - **re-render**, re-cut, rebuild, regenerate, « remonter »
 - **caption**, subtitle, VTT (WebVTT, Web Video Text Tracks, the caption file a browser player reads), « sous-titres »
 - **poster**, thumbnail, preview frame, "the image before you press play"
+- **blame**, since when is this number wrong, which commit broke the claim in the film
 - **attention**, where do viewers look, attention heatmap of a film, is the call to action seen, end card, « où regarde le spectateur »
 - **loudness**, volume across a series
 - **pitch**, problem, solution, secret sauce, "does the film explain anything"
