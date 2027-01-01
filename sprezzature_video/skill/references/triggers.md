@@ -26,4 +26,7 @@ Not this one when: the ask is motion design, which belongs to the renderer. The 
 - `can we rebuild this video`
 - `captions for the film`
 - `poster frame`
+- `where do viewers look in the film`
+- `is the call to action seen at the end of the video`
+- `end card`
 
