@@ -43,6 +43,13 @@ bumps the version to 0.7.0.
 
 - **The JSON envelope comes from os-helper.** `sprezzature_video/_envelope.py`, one of the copies each brick kept, is gone: the command group imports `os_helper.envelope` and prints byte-identical output. os-helper's floor moves from 4.0.0 to 4.4.0, its first release with that module. A fresh interpreter that imports the command line loads neither requests nor yaml, as a test checks.
 
+### Fixed
+
+- **The package installs on an Intel Mac again.** `mcp` pulls `cryptography`,
+  whose last wheel for macOS x86_64 is 48.0.1. Above it, the installer compiled
+  Rust sources and the whole install failed. Intel Macs now stop at 48.0.1;
+  every other machine takes the latest.
+
 ## [0.6.0] — 2026-12-10
 
 ### Changed
