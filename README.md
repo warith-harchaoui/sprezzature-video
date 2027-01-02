@@ -66,7 +66,6 @@ The same functions behind five doors.
 | `assets SPEC --tree DIR [--repo DIR] [--restore]` | Audits the asset tree. `--restore` first copies back absent tracked files, and nothing else. | an asset is not in hand |
 | `captions SPEC --lang LANG [--out FILE] [--translated]` | Writes WebVTT from the spec's narration. `--translated` omits voice tags. | |
 | `poster VIDEO --out FILE --at SECONDS` | Extracts one frame as JPEG through ffmpeg. | |
-| `attention COMPOSITION [--cta TEXT] [--out DIR]` | Predicts where the eye goes in each scene, then whether it finds the call to action at the end. | a message or the ask is missed |
 | `prose FILE [--lang en\|fr] [--strict]` | Checks each line of a text file against the writing charter. | `--strict` and a hard finding |
 | `pitch SPEC --duration SECONDS [--voice LANG]` | Checks the problem, solution and secret sauce beats. | a finding |
 | `calque SPEC [--from en] [--to fr]` | Reports a second-language cut that reads as a translation of the first. | the cut is suspected |
@@ -81,7 +80,7 @@ a negative or zero length, or an absent audio file, or, for `poster`, no
 `ffmpeg` on `PATH` or a file ffmpeg refuses. Shell completion and the exit codes are
 printed by `sprezzature-video --help`.
 
-The checks (`verify`, `scan`, `assets`, `prose`, `pitch`, `calque`, `attention`) take
+The six checks (`verify`, `scan`, `assets`, `prose`, `pitch`, `calque`) take
 `--json`. Standard output then holds one JSON envelope,
 `{"ok": true, "data": <verdict>, "error": null}`, where `data` has the shape
 the matching HTTP route returns. `ok` says the check ran. A film that fails
@@ -283,32 +282,6 @@ be worse than no check at all.
 More runs, with their output, are in [EXAMPLES.md](EXAMPLES.md). Agent routing
 is in [TRIGGERS.md](TRIGGERS.md), and the skill an agent reads is in
 [`sprezzature_video/skill/`](sprezzature_video/skill/SKILL.md).
-
-### `attention`: where the eye goes, scene after scene
-
-```bash
-make-film attention films/accessibility/index.html --cta "Early access"
-```
-
-A viewer sees a film once, at its pace, without scrolling back to a scene
-whose point they missed. Each scene's message therefore has to be where the
-eye lands first, while the call to action has to stay on screen long enough to
-be acted on. `attention` loads the HyperFrames composition once in headless
-Chrome. It seeks its timeline to 60 % of each scene, reads every block of text
-with its box, then asks the attention model of `sprezzature-ux-laws` where the
-gaze lands on that frame. The message of a scene is the block marked
-`data-key`, or else its largest text. A kicker in spaced capitals never counts
-when a title or a picture is on screen. The call to action is the block marked
-`data-cta`, or else the text given with `--cta`. The heat of each scene lands
-in `--out`, with `attention-sheet.png` laying the scenes side by side with
-their seconds.
-
-`FILM201` and `FILM202` fire when a scene's message is missed by the first six
-fixations or draws less than its size. An end card holds 5 to 20 seconds:
-`FILM203` fires when the call to action is absent from the last 20 seconds,
-`FILM204` when it holds there for under 5. `FILM205` fires when the gaze
-misses it in its scene. Past 6 minutes, watching time drops (GUO, KIM and
-RUBIN, 2014), which `FILM206` notes without failing the film.
 
 ---
 

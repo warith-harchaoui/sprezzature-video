@@ -62,7 +62,6 @@ make-film scan composition/index.html --spec film.yaml   # numbers nothing accou
 make-film assets film.yaml --tree _assets --repo .       # can this be rebuilt? --restore copies back absent tracked files
 make-film captions film.yaml --lang en --out film.en.vtt # --translated omits voice tags
 make-film poster film.mp4 --out film.jpg --at 7.6        # one JPEG frame, through ffmpeg
-make-film attention composition/index.html --cta "Book"  # where the eye goes per scene; the ask at the end
 make-film pitch film.yaml --duration 60                  # problem, solution, secret sauce; --voice fr reads the narration
 make-film calque film.yaml --from en --to fr             # was the second language written or translated?
 make-film prose script.txt --lang en --strict            # the mechanical half of the writing charter

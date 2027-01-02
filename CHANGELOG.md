@@ -12,15 +12,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   first where it failed, read with `git log --follow` and `git show` on the
   claim's source, judged by the same `verify`. Nothing is checked out or
   built, so no version is skipped for failing to build.
-- `attention COMPOSITION` predicts where the eye goes in each scene of a
-  HyperFrames film. The composition is loaded once in headless Chrome, its
-  timeline sought to 60 % of each scene; the attention model of
-  `sprezzature-ux-laws` reads the frame. Each scene's message (`data-key`, else
-  its largest text) has to be reached in the first six fixations (`FILM201`,
-  `FILM202`); the call to action (`data-cta` or `--cta`) has to hold 5 to 20
-  seconds at the end (`FILM203`, `FILM204`) and be seen there (`FILM205`).
-  `attention-sheet.png` lays the scene heats side by side. New dependencies:
-  `sprezzature-ux-laws`, `websocket-client`, `Pillow`.
 
 ### Changed
 

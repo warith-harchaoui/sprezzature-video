@@ -26,10 +26,9 @@ What ships here
 
 Some operations stay off HTTP, each for a reason. ``poster`` returns a JPEG
 written by ffmpeg on the server. ``assets --restore`` copies files on the
-server. ``attention`` drives headless Chrome and a 90 MB model, writing frames
-on the server. ``blame`` runs git over the history of the checkouts there.
-Each reaches where the caller cannot see, which is a job for the command line
-run where the files live.
+server. ``blame`` runs git over the history of the checkouts there. Each
+reaches where the caller cannot see, which is a job for the command line run
+where the files live.
 
 What this can and cannot tell you
 ---------------------------------
