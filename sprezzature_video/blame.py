@@ -28,9 +28,10 @@ Author
 from __future__ import annotations
 
 import subprocess
-import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path
+
+import os_helper as osh
 
 from sprezzature_video.claims import Claim, _inside, verify
 
@@ -119,7 +120,7 @@ def at(claim: Claim, repo: Path, commit: str, path: str) -> tuple[bool, int | st
     shown = subprocess.run(
         ["git", "-C", str(repo), "show", f"{commit}:{path}"], capture_output=True, check=False
     )
-    with tempfile.TemporaryDirectory(prefix="sprezzature-blame-") as tmp:
+    with osh.temporary_folder(prefix="sprezzature-blame") as tmp:
         target = Path(tmp) / "source"
         if shown.returncode == 0:
             target.write_bytes(shown.stdout)
