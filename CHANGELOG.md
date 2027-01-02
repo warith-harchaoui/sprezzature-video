@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 The command line follows the suite's CLI contract (lot 7, 2026-12-28), which
 bumps the version to 0.7.0.
 
-- **`--json` on the six checks.** `verify`, `scan`, `assets`, `prose`,
+- **`--json` on the checks.** `verify`, `scan`, `assets`, `prose`,
   `pitch` and `calque` print one envelope, `{"ok": true, "data": <verdict>,
   "error": null}`, whose `data` has the shape of the matching HTTP route.
   `ok` says the check ran; a failed film keeps `"ok": true` and exits 1.
@@ -33,8 +33,8 @@ bumps the version to 0.7.0.
 - **A check that could not run** exits 2, as before. A failure from outside
   the code (`OSError`, `ValueError`, `ImportError`, `RuntimeError`) used to
   end in a traceback with exit 1, the code for a film that lies. It now
-  prints one `Error: <type>: <message>` line and exits 2 on a check, 1 on
-  `captions` or `poster`. Under `--json` the failure also prints
+  prints one `Error: <type>: <message>` line and exits 2, on `captions` and
+  `poster` as on a check: 1 says the film is not honest and nothing else. Under `--json` the failure also prints
   `{"ok": false, "data": null, "error": {"type", "message"}}`.
 - **Ctrl-C exits 130**; any other exception keeps its traceback.
 - **Dependencies declare floors only.** `requires-python` reads `>=3.10`, without its `<3.14`. `video-helper`, `os-helper`, `audio-helper` and the `mypy` of the `dev` extra lose their upper bound. One ceiling stays, measured on 2026-12-29: `mcp<2.0`. fastapi-mcp 0.4.0 crashes on mcp 2.4.1 (`Server.__init__() takes 2 positional arguments but 3 were given`), while mcp 2.4 pulls cryptography 51, which has no wheel for macOS x86_64. A test fails on any other `<` in a dependency. It replaces `tests/test_the_promise_covers_what_it_inherits.py`, which required the `<3.14` inherited from dependencies in November.
@@ -49,6 +49,33 @@ bumps the version to 0.7.0.
   whose last wheel for macOS x86_64 is 48.0.1. Above it, the installer compiled
   Rust sources and the whole install failed. Intel Macs now stop at 48.0.1;
   every other machine takes the latest.
+- **`blame` gave false dates.** A source whose name is not plain ASCII
+  (`modèles.json`) was "never held" in any version, because git quotes such a
+  name. A claim broken by an edit not committed yet was "never held" too. Both
+  are dated now. A source that no commit holds is said to be so. A phrase that
+  left its source no longer reads "which made it None". `blame` exits 2
+  when it could not run; it exited 1, the code for a false claim.
+- **Captions lost words on screen.** "Every <img> needs an alt" was written as
+  is, although a player draws nothing for `<img>`. `<` is now escaped, as is an
+  `&` that a player would decode. 8.7 s + 1.2 s was written 9.899 and is now
+  9.900.
+- **A narration file that is not audio** ended `captions` in a traceback and
+  `/v1/captions` in a 500. It is refused by name, exit 2 and 400. So are a
+  folder, a missing ffprobe and a language with no line, which wrote an empty
+  track and exited 0.
+- **More 500s that were the caller's.** `/v1/calque` on an empty cut,
+  `/v1/pitch` on an infinite duration and any route on a spec that is a folder
+  answer 400.
+- **`poster`** past the end of the film says so in one line, where ffmpeg
+  printed ten. It never returns the file of a previous run as the new poster.
+  `100%d.jpg` is written under that name instead of `1001.jpg`.
+- **Wrong calls are named.** A `--root` that does not exist exits 2 instead of
+  failing every claim. A bare `no:` under `narration`, which YAML reads as
+  false, is refused with the fix instead of a traceback. A missing key is
+  called a missing key. A text that is not UTF-8 is named.
+- **Documentation.** `EXAMPLES.md` counted five MCP tools for nine,
+  `TRIGGERS.md` left out four routes and `blame`. It also said that a spec with
+  no claims exits 1.
 
 ## [0.6.0] — 2026-12-10
 

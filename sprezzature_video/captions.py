@@ -43,6 +43,7 @@ Author
 
 from __future__ import annotations
 
+import html
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -71,6 +72,11 @@ AFTER = (". ", ", ", " ; ", " : ", ": ", " — ")
 #: Break *before* these: a connector word moves to the right, so neither half
 #: of a split caption reads as a sentence fragment.
 BEFORE = (" and ", " et ", " puis ", " then ", " so ", " alors ")
+
+#: Seconds added to a time before it is written. The writer truncates to the
+#: millisecond, and 8.7 + 1.2 is 9.899999999999999 in binary: a millionth of a
+#: millisecond absorbs that error and is too small to round anything up.
+_FLOAT_SLACK_S = 1e-9
 
 
 @dataclass(frozen=True)
@@ -117,7 +123,10 @@ def measure(path: Path | str) -> float:
     FileNotFoundError
         If the file is absent. A missing narration file must not silently
         become a zero-length cue, which would read on screen as a caption that
-        never appears.
+        never appears. Also when ffprobe, which reads the length, is not on
+        PATH.
+    ValueError
+        If the path is a folder, or holds no sound ffprobe can measure.
     RuntimeError
         If ``audio-helper`` is missing. It is a base dependency (the ``voice``
         extra it briefly lived in was folded back on 2026-11-01), so this only
@@ -128,6 +137,8 @@ def measure(path: Path | str) -> float:
     target = Path(path)
     if not target.exists():
         raise FileNotFoundError(f"narration file is missing: {target}")
+    if target.is_dir():
+        raise ValueError(f"narration file is a folder: {target}")
 
     # Imported lazily: measuring is only needed when a film actually has a
     # voice, and the dependency should not be required to import this module.
@@ -141,7 +152,17 @@ def measure(path: Path | str) -> float:
             "A film with no narration never reaches this line."
         ) from exc
 
-    return float(ah.get_audio_duration(str(target)))
+    import os_helper as osh
+
+    if osh.which("ffprobe") is None:
+        raise FileNotFoundError(f"ffprobe is not on PATH; it is required to measure {target}")
+    try:
+        return float(ah.get_audio_duration(str(target)))
+    except Exception as exc:
+        # One call, and its two documented refusals share no base narrower
+        # than Exception: ``ffmpeg.Error`` when ffprobe rejects the file,
+        # ``AssertionError`` when it holds no sound or no length.
+        raise ValueError(f"no length could be read from the narration file {target}") from exc
 
 
 def split_line(text: str) -> tuple[str, str]:
@@ -248,6 +269,19 @@ def _one_line(text: str) -> str:
     return " ".join(text.replace("-->", "\u2192").split())
 
 
+def _payload(text: str) -> str:
+    """
+    *text* as WebVTT cue text, so that a player draws it instead of reading it.
+
+    "Every <img> needs an alt" lost its ``<img>`` on screen, because ``<`` opens
+    a tag. ``&`` is escaped only in a line a player would decode: "Q&A" shows
+    as written, and stays as written in a SubRip file converted from this one.
+    """
+    if html.unescape(text) != text:
+        text = text.replace("&", "&amp;")
+    return text.replace("<", "&lt;")
+
+
 def to_cues(lines: list[Spoken]) -> list[tuple[float, float, str]]:
     """
     Turn narration lines into timed cues, splitting the long ones.
@@ -341,11 +375,22 @@ def write(lines: list[Spoken], *, translated: bool) -> str:
     -------
     str
         A WebVTT document.
+
+    Raises
+    ------
+    ValueError
+        If there is no line to write, or :func:`to_cues` refuses one. A bare
+        ``WEBVTT`` header is a valid file and a film with no captions.
     """
+    if not lines:
+        raise ValueError("no narration line: there is nothing to caption")
     # The suite's one timed-text writer, in video-helper since 2026-10-31.
     # Imported lazily so this module can be read and tested for its splitting
     # rules without the dependency present.
     from video_helper.subtitles import Cue, write_vtt
 
-    cues = [Cue(start=a, end=b, text=t) for a, b, t in to_cues(lines)]
+    cues = [
+        Cue(start=a + _FLOAT_SLACK_S, end=b + _FLOAT_SLACK_S, text=_payload(t))
+        for a, b, t in to_cues(lines)
+    ]
     return str(write_vtt(cues, voices=not translated))

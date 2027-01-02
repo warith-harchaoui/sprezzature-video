@@ -66,7 +66,7 @@ def client():  # type: ignore[no-untyped-def]
 
     from sprezzature_video.api import app
 
-    return TestClient(app)
+    return TestClient(app, raise_server_exceptions=False)
 
 
 @pytest.fixture()
@@ -138,6 +138,30 @@ def test_a_spec_the_server_cannot_load_is_a_400(client, tmp_path: Path) -> None:
     bad = tmp_path / "bad.yaml"
     bad.write_text("- a list\n", encoding="utf-8")
     assert client.post("/v1/calque", json={"spec": str(bad)}).status_code == 400
+
+
+def test_what_the_caller_got_wrong_is_never_a_500(client, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    """Each of these answered 500, which says the server broke."""
+    spec = tmp_path / "film.yaml"
+    line = "{start: 0, text: hi, duration: 1}"
+    spec.write_text(f"narration:\n  en: [{line}]\n  fr: []\n", encoding="utf-8")
+    noise = tmp_path / "noise.wav"
+    noise.write_text("not a sound", encoding="utf-8")
+    json_type = {"content-type": "application/json"}
+    answers = {
+        "an empty cut": client.post("/v1/calque", json={"spec": str(spec)}),
+        "an endless film": client.post(
+            "/v1/pitch", content=f'{{"spec": "{spec}", "duration": Infinity}}', headers=json_type
+        ),
+        "a folder as the spec": client.post(
+            "/v1/pitch", json={"spec": str(tmp_path), "duration": 1}
+        ),
+        "a text file as the audio": client.post(
+            "/v1/captions", json={"lines": [{"start": 0, "text": "hi", "audio": str(noise)}]}
+        ),
+        "no line at all": client.post("/v1/captions", json={"lines": []}),
+    }
+    assert {what: a.status_code for what, a in answers.items()} == dict.fromkeys(answers, 400)
 
 
 def test_the_scan_route_takes_written_exemptions(client) -> None:  # type: ignore[no-untyped-def]

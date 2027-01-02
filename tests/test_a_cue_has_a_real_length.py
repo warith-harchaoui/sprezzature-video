@@ -50,3 +50,32 @@ def test_a_newline_in_the_script_does_not_end_the_cue() -> None:
     cue = body.split("\n\n")[1]
     assert cue.splitlines()[1] == "line one line two → three"
     assert body.count("-->") == 1
+
+
+def _payload(text: str) -> str:
+    return write([Spoken(0.0, text, duration=1.0)], translated=True).splitlines()[3]
+
+
+def test_a_tag_named_out_loud_stays_on_screen() -> None:
+    """A player reads ``<img>`` as markup and draws nothing in its place."""
+    assert _payload("Every <img> needs an alt.") == "Every &lt;img> needs an alt."
+
+
+def test_an_ampersand_is_escaped_only_where_a_player_would_decode_it() -> None:
+    """``&lt;`` in the script is four characters to show, ``Q&A`` is safe as it is."""
+    assert _payload("Write &lt; for a bracket.") == "Write &amp;lt; for a bracket."
+    assert _payload("Q&A, then R & D.") == "Q&A, then R & D."
+
+
+def test_a_length_counts_visible_characters() -> None:
+    """Escaping after the cut: an entity is one character on screen, never split."""
+    text = "a < b and b < c and c < d and d < e and e < f and f < g"
+    body = write([Spoken(0.0, text, duration=9.0)], translated=True)
+    shown = [line for line in body.splitlines() if "&lt;" in line]
+    assert " ".join(shown).replace("&lt;", "<") == text
+
+
+def test_a_millisecond_is_not_lost_to_binary_floats() -> None:
+    """8.7 + 1.2 is 9.899999999999999, which was written 9.899."""
+    body = write([Spoken(8.7, "hello", duration=1.2)], translated=True)
+    assert "00:00:08.700 --> 00:00:09.900" in body

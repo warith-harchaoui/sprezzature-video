@@ -40,7 +40,8 @@ One install, every surface. FastAPI, uvicorn, the MCP (Model Context Protocol, t
 dependencies. The only extra is `[dev]`, the test toolchain (pytest, ruff,
 mypy, httpx and httpx2).
 
-Python 3.10 or later. The `poster` command and the `post` module also need the
+Python 3.10 or later. On an Intel Mac, Python stops at 3.12: PyTorch, which the
+voice needs, has published nothing newer there. The `poster` command and the `post` module also need the
 `ffmpeg` binary on `PATH`. So does `captions` when a narration line names
 an audio file instead of a duration: it measures the file with ffprobe.
 
@@ -71,19 +72,20 @@ The same functions behind five doors.
 | `calque SPEC [--from en] [--to fr]` | Reports a second-language cut that reads as a translation of the first. | the cut is suspected |
 | `skill [--install] [--agent claude\|opencode] [--path]` | Reports whether the skill installed for an agent matches the one this package ships, and with `--install` copies it there. `--path` prints where pip put it. Also installed as `sprezzature-video-skill`. | the build ships no skill |
 
-Exit 2 is a wrong call, when nothing was judged: a missing file, a missing
-required option, a spec that does not load, a spec with no claims for
-`verify` or no assets for `assets`, a composition with no visible text, an
-`--ignore` value that is not a number, a language `captions`, `pitch --voice`
-or `calque` is asked for and the spec lacks, a caption line with no timing,
-a negative or zero length, or an absent audio file, or, for `poster`, no
-`ffmpeg` on `PATH` or a file ffmpeg refuses. Shell completion and the exit codes are
-printed by `sprezzature-video --help`.
+Exit 2 is a wrong call, when nothing was judged. For any command that is a
+missing file, a missing required option, a spec that does not load or an output
+that cannot be written. `verify` and `blame` need claims and a `--root` that
+exists, `assets` needs assets, `scan` needs visible text and an `--ignore` made
+of numbers. `captions`, `pitch --voice` and `calque` refuse a language the spec
+lacks. `captions` also refuses a line with no timing, a zero or negative length
+and an audio file that is absent or holds no sound. `poster` needs `ffmpeg` on
+`PATH`, a file ffmpeg reads and a time before the end of the film. Shell
+completion and the exit codes are printed by `sprezzature-video --help`.
 
-The six checks (`verify`, `scan`, `assets`, `prose`, `pitch`, `calque`) take
+The checks (`verify`, `blame`, `scan`, `assets`, `prose`, `pitch`, `calque`) take
 `--json`. Standard output then holds one JSON envelope,
 `{"ok": true, "data": <verdict>, "error": null}`, where `data` has the shape
-the matching HTTP route returns. `ok` says the check ran. A film that fails
+the matching HTTP route returns (`blame` has no route). `ok` says the check ran. A film that fails
 its check still prints `"ok": true` with the verdict in `data` and exits 1.
 A check that could not run prints `"ok": false` with its `error`, one
 `Error:` line on stderr, then exits 2.
@@ -105,7 +107,8 @@ Each route declares an `operation_id`, and that name is the MCP tool name.
 | `POST /v1/prose` | `check_prose` | The mechanical half of the writing charter, over a text sent in the request. |
 
 `poster` and `assets --restore` have no route, because both write files on the
-server where the caller sees nothing. Run them where the files live.
+server where the caller sees nothing. `blame` has none either, because it runs
+git over the history of the checkouts there. Run them where the files live.
 
 `SPREZZATURE_VIDEO_ROOT`, when set, fences every server-side path a request
 names (root, spec, tree, repository, narration file): one outside it answers

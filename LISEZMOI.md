@@ -41,7 +41,8 @@ Une seule installation, toutes les surfaces. FastAPI, uvicorn, le serveur MCP (M
 sont des dépendances de base. Le seul extra est `[dev]`, l'outillage de test
 (pytest, ruff, mypy, httpx et httpx2).
 
-Python 3.10 ou plus récent. La commande `poster` et le module `post` demandent aussi le
+Python 3.10 ou plus récent. Sur un Mac Intel, Python s'arrête à la 3.12 : PyTorch,
+dont la voix a besoin, n'y publie rien de plus récent. La commande `poster` et le module `post` demandent aussi le
 binaire `ffmpeg` dans le `PATH`, tout comme `captions` quand une ligne de
 narration désigne un fichier audio plutôt qu'une durée : il le mesure avec
 ffprobe.
@@ -73,20 +74,21 @@ Les mêmes fonctions derrière cinq portes.
 | `calque SPEC [--from en] [--to fr]` | Signale une coupe en deuxième langue qui se lit comme une traduction de la première. | la coupe est soupçonnée |
 | `skill [--install] [--agent claude\|opencode] [--path]` | Dit si le skill installé pour un agent est celui que livre ce paquet, et avec `--install` l'y copie. `--path` affiche où pip l'a posé. Aussi installé sous le nom `sprezzature-video-skill`. | la construction ne livre aucun skill |
 
-La sortie 2 signale un appel faux, quand rien n'a été jugé : un fichier absent,
-une option obligatoire manquante, une spécification qui ne se charge pas, une
-spécification sans revendication pour `verify` ou sans actif pour `assets`,
-une composition sans texte visible, une valeur de `--ignore` qui n'est pas un
-nombre, une langue demandée à `captions`, à `pitch --voice` ou à `calque` que
-la spécification n'a pas, une ligne de sous-titre sans durée, de durée nulle
-ou négative, ou dont le fichier audio manque, ou, pour `poster`, pas de
-`ffmpeg` dans le `PATH` ou un fichier que ffmpeg refuse. La complétion
-du shell et les codes de sortie sont affichés par `sprezzature-video --help`.
+La sortie 2 signale un appel faux, quand rien n'a été jugé. Pour toute commande,
+c'est un fichier absent, une option obligatoire manquante, une spécification qui
+ne se charge pas ou une sortie impossible à écrire. `verify` et `blame` demandent
+des revendications et un `--root` qui existe, `assets` des actifs, `scan` du texte
+visible et un `--ignore` fait de nombres. `captions`, `pitch --voice` et `calque`
+refusent une langue que la spécification n'a pas. `captions` refuse aussi une
+ligne sans durée, une durée nulle ou négative et un fichier audio absent ou qui
+ne contient aucun son. `poster` demande `ffmpeg` dans le `PATH`, un fichier que
+ffmpeg lit et un instant avant la fin du film. La complétion du shell et les codes
+de sortie sont affichés par `sprezzature-video --help`.
 
-Les six contrôles (`verify`, `scan`, `assets`, `prose`, `pitch`, `calque`)
+Les contrôles (`verify`, `blame`, `scan`, `assets`, `prose`, `pitch`, `calque`)
 prennent `--json`. La sortie standard porte alors une seule enveloppe JSON,
 `{"ok": true, "data": <verdict>, "error": null}`, dont le champ `data` a la
-forme que rend la route HTTP correspondante. `ok` dit que le contrôle a
+forme que rend la route HTTP correspondante (`blame` n'en a pas). `ok` dit que le contrôle a
 tourné. Un film qui échoue à son contrôle imprime quand même `"ok": true`,
 avec le verdict dans `data`, puis sort en 1. Un contrôle qui n'a pas pu
 tourner imprime `"ok": false` avec son `error`, une ligne `Error:` sur la
@@ -109,8 +111,9 @@ Chaque route déclare un `operation_id`, et ce nom est celui de l'outil MCP.
 | `POST /v1/prose` | `check_prose` | La moitié mécanique de la charte d'écriture, sur un texte envoyé dans la requête. |
 
 `poster` et `assets --restore` n'ont pas de route : tous deux écrivent des
-fichiers sur le serveur, là où l'appelant ne voit rien. On les lance là où
-vivent les fichiers.
+fichiers sur le serveur, là où l'appelant ne voit rien. `blame` n'en a pas non
+plus, parce qu'il lance git sur l'historique des dépôts du serveur. On les
+lance là où vivent les fichiers.
 
 `SPREZZATURE_VIDEO_ROOT`, quand elle est posée, borne chaque chemin côté
 serveur qu'une requête nomme (racine, spécification, arbre, dépôt, fichier de

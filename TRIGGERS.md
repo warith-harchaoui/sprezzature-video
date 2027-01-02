@@ -63,12 +63,13 @@ reimplementing either.
 | `verify` / `verify_claims` | "Is the number in this film still true?" Each declared claim against the file that decides it. |
 | `scan` / `scan_composition` | "Is there a number on screen nobody declared?" Visible text of an HTML composition only. |
 | `list_methods` | "How can a claim be checked?" The five source methods: `json_len`, `json_key_len`, `regex_count`, `line_count`, `literal`. |
-| `assets` | "Can this film be rendered again from a clone?" Tracked, derived or sole, per file. `--restore` copies back absent tracked files only. |
+| `blame` | "Since when is this number wrong?" The last commit where the claim held and the first where it failed, from the git history of its source. |
+| `assets` / `audit_assets` | "Can this film be rendered again from a clone?" Tracked, derived or sole, per file. `--restore` copies back absent tracked files only. |
 | `captions` / `build_captions` | "Give me subtitles for this film." WebVTT from the narration script and the measured audio. |
 | `poster` | "Give me a thumbnail / preview frame." One JPEG frame at a chosen time. |
-| `pitch` | "Does the film explain itself?" Problem, solution, secret sauce, on screen or (`--voice`) in the narration. |
-| `calque` | "Was the French cut written, or translated from the English?" |
-| `prose` | "Check this script against the writing charter." Dashes, comma-and, negative openings, banned phrases. |
+| `pitch` / `check_pitch` | "Does the film explain itself?" Problem, solution, secret sauce, on screen or (`--voice`) in the narration. |
+| `calque` / `check_calque` | "Was the French cut written, or translated from the English?" |
+| `prose` / `check_prose` | "Check this script against the writing charter." Dashes, comma-and, negative openings, banned phrases. |
 | `health` | "Is the server up?" |
 | Library only: `post.bake_poster` | "Make this still the thumbnail feeds will show." Prepends it as frame 0. |
 | Library only: `post.normalize_loudness`, `post.measured_loudness` | "Level the loudness across the series." -16 LUFS (loudness units relative to full scale), true peak -1.5 dBTP. |
@@ -87,15 +88,16 @@ ask a server for data) is the FastAPI app.
 | Operation | Library | CLI (`sprezzature-video` or `make-film`) | HTTP | MCP tool |
 |---|---|---|---|---|
 | Verify claims | `verify_all`, `verify` | `verify SPEC --root DIR` | `POST /v1/verify` | `verify_claims` |
+| Date a false claim | `blame.blame` | `blame SPEC --root DIR` | - | - |
 | Scan the screen | `undeclared_numbers` | `scan COMPOSITION --spec SPEC [--ignore ...]` | `POST /v1/scan` | `scan_composition` |
 | List claim methods | `claims.Method` | - | `GET /v1/methods` | `list_methods` |
 | Build captions | `captions.write`, `to_cues` | `captions SPEC --lang LANG [--translated]` | `POST /v1/captions` | `build_captions` |
 | Liveness | `__version__` | `-V`, `--version` | `GET /health` | `health` |
-| Audit assets | `AssetLedger.audit`, `.restore` | `assets SPEC --tree DIR [--restore]` | - | - |
+| Audit assets | `AssetLedger.audit`, `.restore` | `assets SPEC --tree DIR [--restore]` | `POST /v1/assets` (no restore) | `audit_assets` |
 | Poster frame | `post.poster` | `poster VIDEO --out FILE --at S` | - | - |
-| Pitch | `from_spec`, `from_narration`, `check_pitch` | `pitch SPEC --duration S [--voice LANG]` | - | - |
-| Calque | `compare_spec`, `compare_cuts` | `calque SPEC --from en --to fr` | - | - |
-| Prose charter | `check_line`, `measure_prose` | `prose FILE --lang en\|fr [--strict]` | - | - |
+| Pitch | `from_spec`, `from_narration`, `check_pitch` | `pitch SPEC --duration S [--voice LANG]` | `POST /v1/pitch` | `check_pitch` |
+| Calque | `compare_spec`, `compare_cuts` | `calque SPEC --from en --to fr` | `POST /v1/calque` | `check_calque` |
+| Prose charter | `check_line`, `measure_prose` | `prose FILE --lang en\|fr [--strict]` | `POST /v1/prose` | `check_prose` |
 | Bake poster, loudness | `post.bake_poster`, `post.normalize_loudness`, `post.measured_loudness` | - | - | - |
 | Timeline | `lay_out` | - | - | - |
 | The skill | `skill_path()` | `skill [--install] [--agent claude\|opencode] [--path]`, or `sprezzature-video-skill` | - | - |
@@ -113,8 +115,8 @@ the skill.
 ## What to call, in order
 
 1. `verify_claims`: the declared claims against the code. Exit 1 means the
-   film is lying; that is the gate. A spec with no claims also exits 1, and the
-   route answers 400.
+   film is lying; that is the gate. A spec with no claims exits 2, because
+   nothing was judged. The route answers 400.
 2. `scan_composition`: every number visible on screen that no claim accounts
    for. Without this half, only the numbers somebody remembered to declare are
    protected, which is never the one that drifted.
@@ -133,7 +135,7 @@ substitute for one another.
 | The question | Package | Tool |
 |---|---|---|
 | **Is it still true?** numbers, counts, quoted phrases | sprezzature-video | `verify_claims`, `scan_composition` |
-| **Can it be rebuilt?** assets, narration files, licensed media | sprezzature-video | `sprezzature-video assets` |
+| **Can it be rebuilt?** assets, narration files, licensed media | sprezzature-video | `audit_assets` |
 | **What does it say, in text?** captions | sprezzature-video, file written by video-helper | `build_captions` |
 | **What goes in the frame?** charts, diagrams | sprezzature-figures | `make-figure` |
 | **What goes in the frame, geographically?** | sprezzature-maps | `make-map` |

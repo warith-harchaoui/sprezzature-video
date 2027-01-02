@@ -38,7 +38,8 @@ from sprezzature_video.claims import Claim, _inside, verify
 #: The most versions of one source read for one claim, newest first.
 MAX_VERSIONS = 400
 
-_SEP = "\x1f"
+#: Between the fields of one commit, and in front of each commit.
+_SEP, _RECORD = "\x1f", "\x1e"
 
 
 @dataclass(frozen=True)
@@ -66,10 +67,25 @@ class Blame:
     def sentence(self) -> str:
         if self.holds_now:
             return f"holds: {self.claim.text!r}"
+        if self.read == 0:
+            return f"no commit holds its source, so nothing dates it: {self.claim.text!r}"
+        if self.broke_at is None and self.held_at is not None:
+            h = self.held_at
+            return (
+                f"{self.claim.text!r}: held at {h.commit[:8]} ({h.date}), the last commit of its "
+                "source; false since an edit not committed yet"
+            )
         if self.broke_at is None:
             return f"never held in the {self.read} versions read: {self.claim.text!r}"
         b = self.broke_at
-        since = f"false since {b.commit[:8]} ({b.date}, {b.subject!r}), which made it {b.actual!r}"
+        # No value to print when the source was deleted, no longer parses, or
+        # no longer holds the phrase of a ``literal`` claim.
+        made = (
+            "where its source no longer supports it"
+            if b.actual is None
+            else f"which made it {b.actual!r}"
+        )
+        since = f"false since {b.commit[:8]} ({b.date}, {b.subject!r}), {made}"
         if self.held_at is None:
             return f"{self.claim.text!r}: {since}"
         h = self.held_at
@@ -78,7 +94,11 @@ class Blame:
 
 def _git(repo: Path, *args: str) -> str:
     done = subprocess.run(
-        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=False
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
     )
     if done.returncode != 0:
         raise RuntimeError(f"git {' '.join(args[:2])} failed in {repo}: {done.stderr.strip()}")
@@ -97,19 +117,22 @@ def locate(claim: Claim, root: Path | str) -> tuple[Path, str]:
 
 def history(repo: Path, rel: str, limit: int = MAX_VERSIONS) -> list[tuple[str, str, str, str]]:
     """``(commit, date, subject, path then)`` for each commit touching ``rel``, newest first."""
+    # ``-z``: without it git writes "mod\303\250les.json", quotes included, for
+    # a name that is not ASCII, and ``git show`` finds no such file.
     out = _git(
         repo,
         "log",
         "--follow",
+        "-z",
         f"--max-count={limit}",
-        f"--format=%x00%H{_SEP}%cs{_SEP}%s",
+        f"--format={_RECORD}%H{_SEP}%cs{_SEP}%s",
         "--name-only",
         "--",
         rel,
     )
     rows = []
-    for block in out.split("\x00")[1:]:
-        head, *names = [line for line in block.splitlines() if line.strip()]
+    for block in out.split(_RECORD)[1:]:
+        head, *names = [part.strip("\n") for part in block.split("\x00") if part.strip("\n")]
         commit, date, subject = head.split(_SEP, 2)
         rows.append((commit, date, subject, names[-1] if names else rel))
     return rows

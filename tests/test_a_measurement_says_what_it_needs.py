@@ -150,3 +150,29 @@ def test_a_real_file_measures_its_real_length(tmp_path: Path) -> None:
 
     wav = _silence(tmp_path / "one-second.wav", seconds=1.0)
     assert measure(wav) == pytest.approx(1.0, abs=0.05)
+
+
+@pytest.mark.parametrize("kind", ["text", "folder"])
+def test_what_is_not_audio_is_refused_by_name(tmp_path: Path, kind: str) -> None:
+    """ffprobe's refusal and audio-helper's assertion escaped as tracebacks."""
+    pytest.importorskip("audio_helper")
+    if shutil.which("ffprobe") is None:
+        pytest.skip("ffprobe is not on PATH; audio-helper reads the duration through it")
+    target = tmp_path / "line-01.wav"
+    if kind == "text":
+        target.write_text("not a sound", encoding="utf-8")
+    else:
+        target.mkdir()
+    with pytest.raises(ValueError, match="line-01.wav"):
+        measure(target)
+
+
+def test_without_ffprobe_the_error_names_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ "No such file or directory: 'ffprobe'" read as a narration file gone missing."""
+    import os_helper as osh
+
+    monkeypatch.setattr(osh, "which", lambda _name: None)
+    with pytest.raises(FileNotFoundError, match="ffprobe is not on PATH"):
+        measure(_silence(tmp_path / "line.wav"))

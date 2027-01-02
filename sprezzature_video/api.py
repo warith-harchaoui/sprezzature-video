@@ -344,8 +344,9 @@ def build_captions(body: CaptionsIn) -> dict[str, str]:
     Raises
     ------
     HTTPException
-        400 when a line has neither audio nor an explicit duration: its timing
-        is unknown, and a zero-length cue is never painted.
+        400 when there is no line, when a line has neither audio nor an
+        explicit duration (its timing is unknown, and a zero-length cue is
+        never painted), or when its audio file is absent or is not audio.
     """
     from pathlib import Path
 
@@ -372,9 +373,13 @@ def _load(path: str) -> Any:
 
     try:
         return spec_mod.load(_confined(path))
-    except FileNotFoundError as exc:
+    except OSError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except (ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
+    except KeyError as exc:
+        raise HTTPException(
+            status_code=400, detail=f"{path}: not a usable film spec: missing key {exc}"
+        ) from exc
+    except (ValueError, TypeError, AttributeError, yaml.YAMLError) as exc:
         raise HTTPException(
             status_code=400, detail=f"{path}: not a usable film spec: {exc}"
         ) from exc
@@ -438,14 +443,15 @@ def check_pitch(body: PitchIn) -> dict[str, Any]:
     Raises
     ------
     HTTPException
-        400 when the spec does not load or has no narration in ``voice``.
+        400 when the spec does not load, has no narration in ``voice``, or
+        when the duration is not finite.
     """
     from sprezzature_video import pitch as pitch_mod
 
     film = _load(body.spec)
     try:
         report = pitch_mod.from_film(film, body.duration, voice=body.voice)
-    except KeyError as exc:
+    except (KeyError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc.args[0])) from exc
     return {
         "film": report.film,
@@ -471,14 +477,15 @@ def check_calque(body: CalqueIn) -> dict[str, Any]:
     Raises
     ------
     HTTPException
-        400 when the spec does not load or lacks either language.
+        400 when the spec does not load, lacks either language, or has no
+        line in one of them.
     """
     from sprezzature_video import calque as calque_mod
 
     film = _load(body.spec)
     try:
         report = calque_mod.compare_spec(film, languages=(body.first, body.second))
-    except KeyError as exc:
+    except (KeyError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc.args[0])) from exc
     return {
         "score": report.score,

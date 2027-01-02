@@ -178,6 +178,9 @@ def load(path: Path | str) -> FilmSpec:
 
     narration: dict[str, list[Spoken]] = {}
     for lang, lines in (doc.get("narration") or {}).items():
+        if not isinstance(lang, str):
+            # YAML reads a bare ``no`` (Norwegian) as false.
+            raise ValueError(f"{target}: narration language {lang!r} is not text; quote it")
         narration[lang] = [_spoken_from(line, base=base) for line in lines]
 
     scenes: list[dict[str, Any]] = []

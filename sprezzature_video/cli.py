@@ -74,19 +74,49 @@ def _film(spec_path: str) -> spec_mod.FilmSpec:
 
     try:
         return spec_mod.load(spec_path)
-    except (ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
+    except KeyError as exc:
+        raise _WrongCall(f"{spec_path}: not a usable film spec: missing key {exc}") from None
+    except (ValueError, TypeError, AttributeError, yaml.YAMLError) as exc:
         raise _WrongCall(f"{spec_path}: not a usable film spec: {exc}") from None
+
+
+def _text(path: str) -> str:
+    """The text of *path*, or exit 2 naming the file that is not UTF-8."""
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise _WrongCall(f"{path}: not UTF-8 text: {exc}") from None
 
 
 class _Group(envelope.Group):
     """The command group: one JSON envelope, one error line (see ``os_helper.envelope``)."""
 
-    # The checks answer yes (0) or no (1); a check that could not run exits 2,
-    # the code _WrongCall already gives "the call was wrong".
+    # Exit 1 says the film is not honest, and nothing else does: a command that
+    # could not run exits 2, the code _WrongCall already gives "the call was
+    # wrong", whether it judges a film or writes a file.
     exit_codes_on_failure = dict.fromkeys(
-        ("verify", "scan", "assets", "prose", "pitch", "calque"), 2
+        (
+            "verify",
+            "blame",
+            "scan",
+            "assets",
+            "captions",
+            "poster",
+            "prose",
+            "pitch",
+            "calque",
+        ),
+        2,
     )
 
+
+#: A root that is not there is a typo, not a film whose every claim is false.
+_root_option = click.option(
+    "--root",
+    default=".",
+    type=click.Path(exists=True, file_okay=False),
+    help="Directory claim sources are relative to.",
+)
 
 #: The one flag that asks a check for its result as a JSON envelope.
 _json_option = click.option(
@@ -106,7 +136,7 @@ def main() -> None:
 
 @main.command()
 @click.argument("spec_path", type=click.Path(exists=True, dir_okay=False))
-@click.option("--root", default=".", help="Directory claim sources are relative to.")
+@_root_option
 @_json_option
 def verify(spec_path: str, root: str, as_json: bool) -> None:
     """Verify a film's declared claims against the code."""
@@ -164,7 +194,7 @@ def scan(composition: str, spec_path: str | None, ignore: str, as_json: bool) ->
         skip = claims_mod.parse_ignore(ignore)
     except ValueError as exc:
         raise _WrongCall(str(exc)) from None
-    html = Path(composition).read_text(encoding="utf-8")
+    html = _text(composition)
     if not claims_mod.visible_text(html):
         # A composition whose words are all injected by script reads as empty
         # here, and "0 undeclared" would then be a check that never ran.
@@ -278,7 +308,7 @@ def poster(video: str, out: str, at: float) -> None:
 
 @main.command()
 @click.argument("spec_path", type=click.Path(exists=True, dir_okay=False))
-@click.option("--root", default=".", help="Directory claim sources are relative to.")
+@_root_option
 @_json_option
 def blame(spec_path: str, root: str, as_json: bool) -> None:
     """Date each false claim: the last commit where it held, the first where it failed.
@@ -333,7 +363,7 @@ def prose(text_file: str, lang: str, strict: bool, as_json: bool) -> None:
     """
     from sprezzature_video import charter
 
-    result = charter.measure_text(Path(text_file).read_text(encoding="utf-8"), lang)
+    result = charter.measure_text(_text(text_file), lang)
     if as_json:
         # The shape of POST /v1/prose.
         envelope.emit(

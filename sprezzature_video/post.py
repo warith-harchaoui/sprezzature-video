@@ -145,8 +145,8 @@ def poster(video: Path | str, out: Path | str, *, at: float) -> Path:
     ValueError
         If *at* is negative or not a finite number of seconds.
     RuntimeError
-        If ffmpeg refused (the message ends with what it said) or produced
-        no file.
+        If ffmpeg refused (the message ends with what it said), or if the film
+        has no frame at *at*.
     """
     out = Path(out)
     # -ss before -i seeks by keyframe and is fast; the frame may land slightly
@@ -165,11 +165,25 @@ def poster(video: Path | str, out: Path | str, *, at: float) -> Path:
         "1",
         "-q:v",
         "2",
+        # The output is one file with this name: without it, "100%d.jpg" is a
+        # numbered sequence and the frame lands in "1001.jpg".
+        "-update",
+        "1",
         _path_arg(out),
     ]
-    _run(cmd)
-    if not out.exists():
-        raise RuntimeError(f"ffmpeg wrote no poster for {video}")
+    no_frame = f"there is no frame at {at} s; is that past the end of the film?"
+    before = out.stat().st_mtime_ns if out.exists() else None
+    try:
+        _run(cmd)
+    except RuntimeError as exc:
+        # What ffmpeg 7 and later print, under ten lines about an encoder.
+        if "Nothing was written into output file" in str(exc):
+            raise RuntimeError(no_frame) from exc
+        raise
+    # An earlier ffmpeg exits 0 there, and a poster from a previous run would
+    # pass for the one just asked for.
+    if not out.exists() or out.stat().st_mtime_ns == before:
+        raise RuntimeError(no_frame)
     return out
 
 

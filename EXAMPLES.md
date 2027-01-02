@@ -53,6 +53,17 @@ ok   matches
 Exit code 1. The message names both numbers **and** the deciding file, because
 whoever reads it has to find the frame to re-cut and the authority to trust.
 
+`blame` then dates the lie from the git history of that file:
+
+```bash
+make-film blame film.yaml --root ~/
+```
+
+```
+FAIL '127 kinds, every one hand-authored.': held at 1b183b2d (2027-01-02); false since f53b31b5 (2027-01-02, 'catalogue: 23 more kinds'), which made it 150
+ok   holds: '30 Laws of UX'
+```
+
 A spec with no claims at all exits 2, like a spec that does not load (broken
 YAML, a `sole` asset with no `why`, a count written as `"167"`): nothing was
 checked, so nothing can be said about the film. "0/0 claims hold" with exit 0
@@ -195,9 +206,10 @@ The same routes, as tools an agent calls.
 sprezzature-video-mcp --host 127.0.0.1 --port 8000
 ```
 
-The MCP endpoint is `/mcp`, mounted on the same FastAPI app. Its five tools are
+The MCP endpoint is `/mcp`, mounted on the same FastAPI app. Its nine tools are
 the routes' `operation_id`s: `health`, `list_methods`, `scan_composition`,
-`verify_claims` and `build_captions`.
+`verify_claims`, `build_captions`, `audit_assets`, `check_pitch`,
+`check_calque` and `check_prose`.
 
 ## As a skill
 

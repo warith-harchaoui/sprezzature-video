@@ -51,13 +51,14 @@ Three triggers, and the second is the one people miss:
 ## How to use it
 
 The commands below judge a film, and `skill` manages this skill. The checks
-(`verify`, `scan`, `assets`, `pitch`, `calque`, and `prose` under `--strict`)
+(`verify`, `blame`, `scan`, `assets`, `pitch`, `calque` and `prose` under `--strict`)
 exit 1 when the film fails. Exit 2 means nothing was judged: a wrong call, a
 spec with no claims or no assets, a composition with no visible text, or no
 `ffmpeg` for `poster`.
 
 ```bash
 make-film verify film.yaml --root .                      # declared claims vs the code; exit 1 = lying
+make-film blame film.yaml --root .                       # since which commit a false claim is false
 make-film scan composition/index.html --spec film.yaml   # numbers nothing accounts for
 make-film assets film.yaml --tree _assets --repo .       # can this be rebuilt? --restore copies back absent tracked files
 make-film captions film.yaml --lang en --out film.en.vtt # --translated omits voice tags
@@ -99,8 +100,8 @@ Each MCP tool is a route's `operation_id`:
 | `list_methods` | `GET /v1/methods` | The five ways a claim's truth is read from the code. |
 | `health` | `GET /health` | Liveness probe. |
 
-`poster` and `assets --restore` write files, so they stay on the command line
-and in the library. A server that listens beyond the loopback refuses to
+`poster` and `assets --restore` write files and `blame` runs git over the
+checkouts, so they stay on the command line and in the library. A server that listens beyond the loopback refuses to
 start without `SPREZZATURE_VIDEO_ROOT`; every path a request names then has
 to lie under it.
 
